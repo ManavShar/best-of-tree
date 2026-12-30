@@ -1,0 +1,21 @@
+{
+  "description": "Keeps each Best of Tree rival inside its own copy of the project and records what it used. Does nothing for any other agent.",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Read|Grep|Glob|Edit|Write|NotebookEdit|Bash",
+        "hooks": [
+          { "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/hook.mjs", "guard"], "timeout": 10 }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "matcher": "^best-of-tree:rival$",
+        "hooks": [
+          { "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/hook.mjs", "usage"], "timeout": 20 }
+        ]
+      }
+    ]
+  }
+}

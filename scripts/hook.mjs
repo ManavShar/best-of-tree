@@ -1,0 +1,54 @@
+#!/usr/bin/env node
+// Entry point for the plugin's hooks. Runs for every matching tool call while
+// the plugin is on, so it leaves at once unless a race is involved.
+import fs from 'node:fs';
+import path from 'node:path';
+
+const mode = process.argv[2];
+let input;
+try {
+  input = JSON.parse(fs.readFileSync(0, 'utf8'));
+} catch {
+  process.exit(0);
+}
+if (input.agent_type !== 'best-of-tree:rival' && !(mode === 'guard' && String(input.tool_input?.command).includes('bestoftree.mjs'))) process.exit(0);
+
+const { judge, findRoot, boundTo } = await import('./lib/guard.mjs');
+const { appendEvent, raceFolder, decisionsOf, readResults } = await import('./lib/race.mjs');
+
+if (mode === 'guard') {
+  let verdict;
+  try {
+    verdict = judge(input);
+  } catch (error) {
+    verdict = { decision: 'deny', reason: `The race guard failed: ${error.message}` };
+  }
+  if (verdict?.decision === 'deny' && verdict.me) {
+    try {
+      appendEvent(raceFolder(verdict.root, verdict.me.race), { type: 'blocked', rival: verdict.me.rival, tool: input.tool_name, reason: verdict.reason });
+    } catch {
+      // Blocking the call matters more than recording it.
+    }
+  }
+  if (verdict?.decision) {
+    console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: verdict.decision, permissionDecisionReason: verdict.reason } }));
+  }
+} else if (mode === 'usage') {
+  const { readTranscriptUsage } = await import('./lib/usage.mjs');
+  const root = findRoot(input.cwd);
+  const me = root && boundTo(root, input.agent_id);
+  if (me && !input.stop_hook_active) {
+    const folder = raceFolder(root, me.race);
+    // A rival with no decisions leaves a hole in the map, so ask once more.
+    if (!readResults(folder) && !decisionsOf(folder).some((d) => d.rival === me.rival)) {
+      const { logCommand } = await import('./lib/brief.mjs');
+      console.log(JSON.stringify({ decision: 'block', reason: `You haven't logged any decisions yet, and they are the point of the race. Log them now, together with your stage, using exactly this command from your brief: ${logCommand({ id: me.race }, me.rival)} <<'NOTES'. It is always allowed. Then finish.` }));
+    }
+  }
+  if (me && input.agent_transcript_path) {
+    const file = input.agent_transcript_path.replace(/^~(?=\/)/, process.env.HOME || '~');
+    const dir = path.join(raceFolder(root, me.race), 'usage');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, `${String(input.agent_id).replace(/[^\w-]/g, '_')}.json`), JSON.stringify({ rival: me.rival, ...readTranscriptUsage(file) }));
+  }
+}

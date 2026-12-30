@@ -1,0 +1,11 @@
+{
+  "name": "best-of-tree",
+  "owner": { "name": "Best of Tree contributors" },
+  "plugins": [
+    {
+      "name": "best-of-tree",
+      "source": "./",
+      "description": "Rival developers with different beliefs build the same task, so you can see where their decisions split."
+    }
+  ]
+}
