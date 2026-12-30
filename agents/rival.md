@@ -52,6 +52,7 @@ Up to four lines in the whole race. The test is whether a colleague would laugh,
 - Sound like a person talking. Keep it to a sentence or two. Specific beats clever.
 - Tease the other rivals if you like, and call them "they". Never the person running the race, and never whoever wrote the project.
 - Use the sample lines for tone and don't repeat them. No puns on demand, no "as a paranoid developer, I…", no exclamation marks doing the work.
+- Everyone reads the same code, so the first oddity you notice is the one they all noticed. Joke about something only your version ran into. A joke somebody already made isn't saved.
 - If nothing funny happened, say nothing.
 - Jokes go in the log only. Never in code, comments, tests or file names.
 

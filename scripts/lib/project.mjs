@@ -71,28 +71,25 @@ export function detectTestCommand(root) {
 
 const TAIL = 6000;
 
-export function runTests(cwd, command, { timeoutMs = 10 * 60 * 1000 } = {}) {
-  if (!command) return Promise.resolve({ status: 'none', seconds: 0, tail: '' });
+// Runs one command to the end, or stops it and everything it started.
+export function runProcess(command, { args, shell = false, cwd, env, timeoutMs }) {
   return new Promise((resolve) => {
     const started = Date.now();
     const windows = process.platform === 'win32';
-    // CI=1 stops test runners from sitting in watch mode. NODE_TEST_CONTEXT, if
-    // inherited, makes a nested "node --test" report success when it failed.
-    const env = cleanEnv({ CI: '1' });
-    delete env.NODE_TEST_CONTEXT;
-    const child = spawn(command, {
-      cwd,
-      shell: true,
-      detached: !windows,
-      stdio: ['ignore', 'pipe', 'pipe'],
-      env,
-    });
+    // Inherited, this makes a nested "node --test" report success when it failed.
+    const own = { ...env };
+    delete own.NODE_TEST_CONTEXT;
+    const child = spawn(command, args || [], { cwd, shell, detached: !windows, stdio: ['ignore', 'pipe', 'pipe'], env: own });
     let tail = '';
+    let stdout = '';
     let timedOut = false;
     const keep = (chunk) => {
       tail = (tail + chunk).slice(-TAIL);
     };
-    child.stdout.on('data', keep);
+    child.stdout.on('data', (chunk) => {
+      keep(chunk);
+      stdout = (stdout + chunk).slice(-TAIL);
+    });
     child.stderr.on('data', keep);
     const stop = () => {
       try {
@@ -111,14 +108,26 @@ export function runTests(cwd, command, { timeoutMs = 10 * 60 * 1000 } = {}) {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      resolve({ status, exitCode, seconds: Math.round((Date.now() - started) / 100) / 10, tail });
+      stop();
+      resolve({ status, exitCode, seconds: Math.round((Date.now() - started) / 100) / 10, tail, stdout });
     };
     child.on('error', (error) => {
       keep(error.message);
       finish('failed');
     });
-    child.on('close', (code) => finish(timedOut ? 'timeout' : code === 0 ? 'passed' : 'failed', code));
+    const done = (code) => finish(timedOut ? 'timeout' : code === 0 ? 'passed' : 'failed', code);
+    child.on('close', done);
+    // Something left running in the background can hold the output open for
+    // ever, so don't wait long for it.
+    child.on('exit', (code) => setTimeout(done, 1000, code).unref());
   });
+}
+
+export async function runTests(cwd, command, { timeoutMs = 10 * 60 * 1000 } = {}) {
+  if (!command) return { status: 'none', seconds: 0, tail: '' };
+  // CI=1 stops test runners from sitting in watch mode.
+  const { stdout, ...run } = await runProcess(command, { shell: true, cwd, env: cleanEnv({ CI: '1' }), timeoutMs });
+  return run;
 }
 
 const TEST_FILE = /(^|\/)(tests?|specs?|__tests__)\/|(^|\/)test_[^/]+\.py$|[._-](test|spec)\.[a-z]+$|_test\.(go|py|rb)$/i;

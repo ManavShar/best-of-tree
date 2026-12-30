@@ -5,6 +5,7 @@ import { projectRoot } from './lib/project.mjs';
 import { loadRivals } from './lib/rivals.mjs';
 import { startRace, finishRace, logNotes, parseNotes, decisionsOf, loadRace, saveMap, parseMap, cleanRace, listRaces, measuredCost } from './lib/race.mjs';
 import { findRoot } from './lib/guard.mjs';
+import { startSabotage, tryAttack, verifySabotage } from './lib/sabotage.mjs';
 import { report } from './lib/report.mjs';
 
 const HELP = `Best of Tree
@@ -16,9 +17,12 @@ const HELP = `Best of Tree
       --timeout <seconds>                Limit for one test run (default 600)
   log <race> <rival> <<NOTES             Record notes, one JSON object per line
   finish <race> [--timeout <seconds>]    Collect the work and run the tests
+  sabotage <race>                        Hand the finished versions to the Saboteur, names hidden
+  try <race> <version> <attack>          Run one attack script once
+  verify <race>                          Run every attack twice and keep what was proven
   decisions <race>                       Show every logged decision
   map <race> <<ROWS                      Save the comparison, one row per line:
-                                         split | question | rival#1 choice | rival#2 choice
+                                         split | question | rival#1 choice !attack | rival#2 choice
   report <race>                          Show the result
   list                                   Show past races
   clean <race> [--delete-branches]       Remove the copies (branches stay unless you say so)
@@ -39,7 +43,7 @@ const { values, positionals } = parseArgs({
     help: { type: 'boolean', short: 'h' },
   },
 });
-const [command, race, rival] = positionals;
+const [command, race, rival, attack] = positionals;
 const timeoutMs = values.timeout ? Number(values.timeout) * 1000 : undefined;
 
 const commands = {
@@ -67,9 +71,16 @@ const commands = {
     // Rivals log from inside their own copy, so look upwards for the race.
     const root = findRoot(process.cwd());
     if (!root) throw new Error('There is no race here.');
-    const news = logNotes(root, race, rival, parseNotes(stdin()));
-    show(`Logged. Race news: ${news.join(' ')}`);
+    show(['Logged.', ...logNotes(root, race, rival, parseNotes(stdin()))].join(' '));
   },
+  sabotage: async () => show(await startSabotage(projectRoot(process.cwd()), race)),
+  async try() {
+    const root = findRoot(process.cwd());
+    if (!root) throw new Error('There is no race here.');
+    const { outcome, output } = await tryAttack(root, race, rival, attack);
+    show(`${{ broke: 'BROKEN', held: 'HELD', unproven: 'NOT PROVEN (the script crashed, ran out of time or never gave a verdict)' }[outcome]}\n\n${output.trim()}`);
+  },
+  verify: async () => show(await verifySabotage(projectRoot(process.cwd()), race)),
   async finish() {
     const results = await finishRace(projectRoot(process.cwd()), race, { timeoutMs });
     show({ ...results, rivals: results.rivals.map(({ tests, ...r }) => ({ ...r, tests: { ...tests, tail: tests.status === 'passed' ? undefined : tests.tail?.slice(-1500) } })) });

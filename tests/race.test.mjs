@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { makeProject, write, sh, TRIO } from './helpers.mjs';
-import { startRace, finishRace, logNotes, parseNotes, saveMap, parseMap, decisionsOf, cleanRace, measuredCost, readEvents } from '../scripts/lib/race.mjs';
+import { startRace, finishRace, logNotes, parseNotes, saveMap, parseMap, decisionsOf, cleanRace, measuredCost, readEvents, clean } from '../scripts/lib/race.mjs';
 import { fingerprint, detectTestCommand, runTests, isTestFile } from '../scripts/lib/project.mjs';
 import { report, wrapCell } from '../scripts/lib/report.mjs';
 import { CLI } from '../scripts/lib/brief.mjs';
@@ -138,7 +138,7 @@ test('notes are checked, cleaned and never reveal decisions to other rivals', as
   const root = makeProject(t);
   const race = await start(root, { test: '' });
   assert.throws(() => logNotes(root, race.id, 'gambler', [{ type: 'say', text: 'hi' }]), /not in this race/);
-  assert.throws(() => logNotes(root, race.id, 'paranoid', [{ type: 'win' }]), /must be stage, decision or say/);
+  assert.throws(() => logNotes(root, race.id, 'paranoid', [{ type: 'win' }]), /must be one of stage, decision, say/);
   assert.throws(() => logNotes(root, race.id, 'paranoid', [{ type: 'decision', question: 'Where?' }]), /needs "choice"/);
   logNotes(root, race.id, 'paranoid', [
     { type: 'stage', stage: 'done' },
@@ -201,7 +201,7 @@ test('cost is unknown until measured, never guessed', async (t) => {
   const race = await start(root, { test: '' });
   write(race.folder, 'usage/agent-1.json', JSON.stringify({ rival: 'minimalist', newTokens: 1000, cachedTokens: 5000 }));
   await finishRace(root, race.id);
-  assert.deepEqual({ ...measuredCost(root), minutes: 0 }, { runs: 1, newTokens: 1000, cachedTokens: 5000, minutes: 0 });
+  assert.deepEqual({ ...measuredCost(root), minutes: 0 }, { runs: 1, newTokens: 1000, cachedTokens: 5000, minutes: 0, saboteurNewTokens: null });
 });
 
 test('clean removes the copies and keeps branches unless told otherwise', async (t) => {
@@ -241,6 +241,12 @@ test('test commands are found for common projects', (t) => {
 test('test files are recognised, lookalikes are not', () => {
   for (const yes of ['test/a.js', 'src/a.test.ts', 'pkg/a_test.go', 'tests/x/y.py', 'test_a.py', 'a/__tests__/b.jsx']) assert.ok(isTestFile(yes), yes);
   for (const no of ['src/latest.js', 'src/contest/a.js', 'attest.py', 'src/protest.ts']) assert.ok(!isTestFile(no), no);
+});
+
+test('long notes are cut between words', () => {
+  assert.equal(clean('Book a room across midnight and then take it', 30), 'Book a room across midnight…');
+  assert.equal(clean('short', 30), 'short');
+  assert.ok(clean('x'.repeat(99), 30).length <= 30);
 });
 
 test('long words wrap without losing letters', () => {

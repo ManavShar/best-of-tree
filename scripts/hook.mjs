@@ -11,10 +11,10 @@ try {
 } catch {
   process.exit(0);
 }
-if (input.agent_type !== 'best-of-tree:rival' && !(mode === 'guard' && String(input.tool_input?.command).includes('bestoftree.mjs'))) process.exit(0);
+if (!['best-of-tree:rival', 'best-of-tree:saboteur'].includes(input.agent_type) && !(mode === 'guard' && String(input.tool_input?.command).includes('bestoftree.mjs'))) process.exit(0);
 
 const { judge, findRoot, boundTo } = await import('./lib/guard.mjs');
-const { appendEvent, raceFolder, decisionsOf, readResults } = await import('./lib/race.mjs');
+const { appendEvent, raceFolder, decisionsOf, readResults, SABOTEUR } = await import('./lib/race.mjs');
 
 if (mode === 'guard') {
   let verdict;
@@ -37,7 +37,15 @@ if (mode === 'guard') {
   const { readTranscriptUsage } = await import('./lib/usage.mjs');
   const root = findRoot(input.cwd);
   const me = root && boundTo(root, input.agent_id);
-  if (me && !input.stop_hook_active) {
+  if (me?.rival === SABOTEUR && !input.stop_hook_active) {
+    const { attacksOf, missingScripts, readSabotage } = await import('./lib/sabotage.mjs');
+    const folder = raceFolder(root, me.race);
+    const missing = attacksOf(folder).length ? missingScripts(folder) : null;
+    if (!readSabotage(folder) && (!missing || missing.length)) {
+      const reason = missing ? `Every attack must be tried on every version, or it isn't fair. Still to write: ${missing.join(', ')}.` : 'You haven\'t logged any attacks. Log each one with the log command from your brief. If you truly found nothing worth trying, log the best attempts that held.';
+      console.log(JSON.stringify({ decision: 'block', reason }));
+    }
+  } else if (me && !input.stop_hook_active) {
     const folder = raceFolder(root, me.race);
     // A rival with no decisions leaves a hole in the map, so ask once more.
     if (!readResults(folder) && !decisionsOf(folder).some((d) => d.rival === me.rival)) {

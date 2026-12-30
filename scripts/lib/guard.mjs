@@ -1,12 +1,15 @@
-// Keeps a rival inside its own copy. This prevents accidents and peeking. It is
-// not a sandbox: a rival can still run code, and code can do anything you can.
+// Keeps each rival inside its own copy, and the Saboteur to writing attack
+// scripts. This prevents accidents and peeking. It is not a sandbox: a rival can
+// still run code, and code can do anything you can.
 import fs from 'node:fs';
 import path from 'node:path';
 import { HOME } from './project.mjs';
 import { CLI } from './brief.mjs';
-import { RACE_ID } from './race.mjs';
+import { RACE_ID, SABOTEUR } from './race.mjs';
+import { LAB, ATTACK_NAME, readVersions } from './sabotage.mjs';
 
 export const RIVAL_AGENT = 'best-of-tree:rival';
+export const SABOTEUR_AGENT = 'best-of-tree:saboteur';
 
 const allow = (reason) => ({ decision: 'allow', reason });
 const deny = (reason) => ({ decision: 'deny', reason });
@@ -48,10 +51,10 @@ function placesIn(text) {
 }
 
 // The first folder an agent touches (its brief) becomes its folder for good.
-function bind(root, agentId, text) {
+function bind(root, agentId, text, agentType) {
   const file = path.join(root, HOME, 'agents', `${String(agentId).replace(/[^\w-]/g, '_')}.json`);
   if (fs.existsSync(file)) return JSON.parse(fs.readFileSync(file, 'utf8'));
-  const first = placesIn(text)[0];
+  const first = placesIn(text).find((p) => (p.rival === SABOTEUR) === (agentType === SABOTEUR_AGENT));
   if (!first || !fs.existsSync(path.join(root, HOME, 'races', first.race, 'briefs', `${first.rival}.md`))) return null;
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, JSON.stringify(first));
@@ -85,7 +88,7 @@ const endsWithHeredoc = (lines, word) => lines.length > 2 && lines.indexOf(word)
 // test command, ignoring uncommitted work, and cleaning up.
 const RACE = String.raw`\d{8}-\d{6}-[a-z0-9-]+`;
 const LIMIT = String.raw`(?: --timeout \d{1,5})?`;
-const PLAIN = new RegExp(`^(?:cast|list|(?:finish|decisions|report) ${RACE}${LIMIT})$`);
+const PLAIN = new RegExp(`^(?:cast|list|(?:finish|decisions|report|sabotage|verify) ${RACE}${LIMIT})$`);
 export function isRaceCommand(command) {
   const lines = String(command).trim().split('\n');
   const prefix = `node "${CLI}" `;
@@ -119,20 +122,54 @@ const FORBIDDEN = [
 ];
 
 export function judge(input) {
-  if (input?.agent_type !== RIVAL_AGENT) {
-    const own = !input?.agent_id && input?.tool_name === 'Bash' && isRaceCommand(input.tool_input?.command ?? '');
-    return own ? allow('A step of the race the user started') : null;
+  if (![RIVAL_AGENT, SABOTEUR_AGENT].includes(input?.agent_type)) {
+    const step = input?.tool_input?.command ?? '';
+    if (input?.agent_id || input?.tool_name !== 'Bash' || !isRaceCommand(step)) return null;
+    // Running attack scripts without a locked box is the user's call.
+    const verify = new RegExp(` verify (${RACE})`).exec(step);
+    if (verify && !hasBox(findRoot(input.cwd), verify[1])) return null;
+    return allow('A step of the race the user started');
   }
   const root = findRoot(input.cwd);
   if (!root) return deny('There is no race here. This agent only works inside a race started by /bestoftree.');
   const call = input.tool_input || {};
   const target = call.file_path || call.notebook_path || call.path || '';
   const command = String(call.command || '');
-  const me = bind(root, input.agent_id, `${target}\n${command}`);
+  const me = bind(root, input.agent_id, `${target}\n${command}`, input.agent_type);
   if (!me) return deny('Read the brief file named in your prompt first.');
 
-  const verdict = check(root, me, input, target, command);
+  const verdict = (me.rival === SABOTEUR ? checkSaboteur : check)(root, me, input, target, command);
   return { ...verdict, root, me };
+}
+
+function hasBox(root, race) {
+  return Boolean(root && readVersions(path.join(root, HOME, 'races', race))?.box);
+}
+
+function checkSaboteur(root, me, input, target, command) {
+  const race = path.join(root, HOME, 'races', me.race);
+  const arena = path.join(race, 'arena');
+  const inArena = (full) => path.relative(realish(arena), full).split(path.sep);
+  const resolved = target ? realish(path.resolve(input.cwd || root, target)) : '';
+  const inside = resolved && within(resolved, realish(arena));
+
+  if (['Edit', 'Write', 'NotebookEdit'].includes(input.tool_name)) {
+    const [letter, lab, file, ...deeper] = inside ? inArena(resolved) : [];
+    const fine = /^[A-Z]$/.test(letter || '') && lab === LAB && file && !deeper.length;
+    return fine ? allow('An attack script') : deny(`You only write attack scripts, and only here: ${path.join(arena, '<version>', LAB)}`);
+  }
+  if (['Read', 'Grep', 'Glob'].includes(input.tool_name)) {
+    if (!target) return deny(`Give a path inside ${arena}`);
+    if (inside || resolved === realish(path.join(race, 'briefs', `${SABOTEUR}.md`))) return {};
+    return deny(`Look only at the versions in ${arena}`);
+  }
+  if (input.tool_name === 'Bash') {
+    if (isLogCall(command, me, arena)) return allow('Race log entry');
+    const [, letter, name] = command.trim().startsWith(`node "${CLI}" try ${me.race} `) ? /^.* try \S+ ([A-Z]) (\S+)$/.exec(command.trim()) || [] : [];
+    if (letter && ATTACK_NAME.test(name)) return hasBox(root, me.race) ? allow('Runs in the locked box') : {};
+    return deny('You have no shell. Write a script, then run it with the try command from your brief, exactly as shown and on its own.');
+  }
+  return {};
 }
 
 function check(root, me, input, target, command) {

@@ -5,19 +5,20 @@ import { HOME, projectRoot, uncommitted, fingerprint, detectTestCommand, runTest
 import { loadRivals, pickRivals } from './rivals.mjs';
 import { writeBrief } from './brief.mjs';
 import { wasGuarded } from './guard.mjs';
+import { ATTACK_NAME, readVersions, readSabotage, missingScripts, attacksOf, removeArena } from './sabotage.mjs';
 
 export const RACE_ID = /^\d{8}-\d{6}-[a-z0-9-]+$/;
-const TYPES = new Set(['stage', 'decision', 'say']);
+export const SABOTEUR = 'saboteur';
 export const STAGES = ['planning', 'building', 'testing', 'done', 'stuck'];
 // Left behind by running things, not written by a rival.
 const LITTER = ['node_modules', '__pycache__', '.pytest_cache'].map((dir) => `:(exclude,glob)**/${dir}/**`);
-const LIMITS = { question: 140, choice: 200, over: 200, why: 400, file: 200, text: 240 };
+const LIMITS = { title: 70, expected: 160, because: 240, question: 140, choice: 200, over: 200, why: 400, file: 200, text: 240 };
 
-const writeJson = (file, data) => {
+export const writeJson = (file, data) => {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, `${JSON.stringify(data, null, 2)}\n`);
 };
-const readJson = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
+export const readJson = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
 
 export function raceFolder(root, id) {
   if (!RACE_ID.test(id || '')) throw new Error(`"${id}" is not a race id.`);
@@ -57,13 +58,12 @@ export const readMap = (folder) => (fs.existsSync(path.join(folder, 'map.json'))
 // What one rival has cost in this project so far. Null until a race finishes:
 // we would rather say "unknown" than guess.
 export function measuredCost(root) {
-  const seen = listRaces(root)
-    .map((id) => readResults(path.join(root, HOME, 'races', id)))
-    .flatMap((results) => results?.rivals || [])
-    .filter((r) => r.usage);
+  const folders = listRaces(root).map((id) => path.join(root, HOME, 'races', id));
+  const seen = folders.flatMap((folder) => readResults(folder)?.rivals || []).filter((r) => r.usage);
+  const sabotage = folders.map((folder) => readUsage(folder, SABOTEUR)?.newTokens).filter(Boolean);
   if (!seen.length) return null;
   const mean = (pick) => Math.round(seen.reduce((total, r) => total + pick(r), 0) / seen.length);
-  return { runs: seen.length, newTokens: mean((r) => r.usage.newTokens), cachedTokens: mean((r) => r.usage.cachedTokens), minutes: Math.round(mean((r) => (r.minutes || 0) * 10)) / 10 };
+  return { runs: seen.length, newTokens: mean((r) => r.usage.newTokens), cachedTokens: mean((r) => r.usage.cachedTokens), minutes: Math.round(mean((r) => (r.minutes || 0) * 10)) / 10, saboteurNewTokens: sabotage.length ? Math.round(sabotage.reduce((a, b) => a + b, 0) / sabotage.length) : null };
 }
 
 // Git's own private ignore list, so the user's .gitignore stays untouched.
@@ -144,8 +144,14 @@ export async function startRace({ cwd, task, rivals, test, ignoreUncommitted = f
 }
 
 // Notes end up in terminals and web pages, so control characters are removed.
-const clean = (value, limit) =>
-  String(value ?? '').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]+/g, ' ').trim().slice(0, limit);
+export function clean(value, limit) {
+  const text = String(value ?? '').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]+/g, ' ').trim();
+  if (text.length <= limit) return text;
+  // Cut between words when there is a space near the end.
+  const cut = text.slice(0, limit - 1);
+  const space = cut.lastIndexOf(' ');
+  return `${(space > limit * 0.6 ? cut.slice(0, space) : cut).trimEnd()}…`;
+}
 
 export function parseNotes(text) {
   const trimmed = text.trim();
@@ -156,11 +162,14 @@ export function parseNotes(text) {
 
 export function logNotes(root, id, rivalId, notes) {
   const race = loadRace(root, id);
-  if (!race.rivals.some((r) => r.id === rivalId)) throw new Error(`${rivalId} is not in this race.`);
-  if (readResults(race.folder)) throw new Error('This race is already finished.');
+  const saboteur = rivalId === SABOTEUR;
+  if (!saboteur && !race.rivals.some((r) => r.id === rivalId)) throw new Error(`${rivalId} is not in this race.`);
+  if (saboteur ? readSabotage(race.folder) : readResults(race.folder)) throw new Error('This part of the race is already finished.');
+  if (saboteur && !readVersions(race.folder)) throw new Error('The Saboteur has not been called yet.');
+  const types = ['stage', saboteur ? 'attack' : 'decision', 'say'];
   const events = notes.map((note, index) => {
     const where = `Note ${index + 1}`;
-    if (!TYPES.has(note?.type)) throw new Error(`${where}: "type" must be stage, decision or say.`);
+    if (!types.includes(note?.type)) throw new Error(`${where}: "type" must be one of ${types.join(', ')}.`);
     const event = { type: note.type, rival: rivalId };
     if (note.type === 'stage') {
       if (!STAGES.includes(note.stage)) throw new Error(`${where}: "stage" must be one of ${STAGES.join(', ')}.`);
@@ -168,14 +177,51 @@ export function logNotes(root, id, rivalId, notes) {
     } else if (note.type === 'say') {
       event.text = clean(note.text, LIMITS.text);
       if (!event.text) throw new Error(`${where}: "text" is empty.`);
+    } else if (note.type === 'attack') {
+      if (!ATTACK_NAME.test(note.name || '')) throw new Error(`${where}: "name" must look like: minus-three-mugs`);
+      if (!['serious', 'minor'].includes(note.severity)) throw new Error(`${where}: "severity" must be serious or minor.`);
+      Object.assign(event, { name: note.name, severity: note.severity });
+      for (const key of ['title', 'expected', 'because']) {
+        event[key] = clean(note[key], LIMITS[key]);
+        if (!event[key]) throw new Error(`${where}: an attack needs "${key}".`);
+      }
     } else {
       for (const key of ['question', 'choice', 'over', 'why', 'file']) event[key] = clean(note[key], LIMITS[key]);
       for (const key of ['question', 'choice', 'why']) if (!event[key]) throw new Error(`${where}: a decision needs "${key}".`);
     }
     return event;
   });
-  for (const event of events) appendEvent(race.folder, event);
-  return raceNews(race, rivalId);
+  const reply = [];
+  for (const event of events) {
+    const twin = event.type === 'say' && sameJoke(event.text, readEvents(race.folder).filter((e) => e.type === 'say').map((e) => e.text));
+    if (twin) reply.push(`Someone already joked about ${twin}, so that line was not saved. Find something of your own, or say nothing.`);
+    else appendEvent(race.folder, event);
+  }
+  if (saboteur) {
+    const missing = missingScripts(race.folder);
+    reply.push(missing.length ? `Still to write: ${missing.join(', ')}.` : `${attacksOf(race.folder).length} attack(s) logged, each with a script for every version.`);
+  } else {
+    reply.push(`Race news: ${raceNews(race, rivalId).join(' ')}`);
+  }
+  return reply;
+}
+
+// Rivals read the same code, so they notice the same oddities and tell the same
+// joke. Two lines count as one joke if they share a name from the code, or most
+// of their longer words.
+const DULL = new Set('about after again already also another anyone because been before being could does done down each even every from have here into just like more most much nobody only other over really still than that their them then there these they thing this those were what when where which while will with would your'.split(' '));
+export function sameJoke(text, earlier) {
+  const names = (t) => new Set((t.match(/\b[a-z]+(?:[A-Z]\w*|_\w+|\d\w*)\b/g) || []).map((w) => w.toLowerCase()));
+  const words = (t) => new Set((t.toLowerCase().match(/[a-z]{4,}/g) || []).filter((w) => !DULL.has(w)));
+  for (const other of earlier) {
+    const name = [...names(text)].find((n) => names(other).has(n));
+    if (name) return name;
+    const mine = words(text);
+    const theirs = words(other);
+    const shared = [...mine].filter((w) => theirs.has(w));
+    if (shared.length >= 3 && shared.length >= Math.min(mine.size, theirs.size) / 2) return `"${shared[0]}"`;
+  }
+  return null;
 }
 
 // Only stages are shared between rivals. Sharing decisions would make them copy
@@ -212,6 +258,19 @@ function changesOf(root, entry, base) {
   return files;
 }
 
+// A copy points back at its project through a small .git file. If something
+// changed it, git commands meant for the copy would act on another repository.
+export function checkLink(root, tree) {
+  const common = fs.realpathSync(path.resolve(root, git(root, ['rev-parse', '--git-common-dir']).trim()));
+  const link = path.join(tree, '.git');
+  const target = fs.lstatSync(link).isFile() && /^gitdir: (.+)$/m.exec(fs.readFileSync(link, 'utf8'))?.[1].trim();
+  const store = target && path.resolve(tree, target);
+  const points = store && fs.existsSync(path.join(store, 'gitdir')) && path.resolve(store, fs.readFileSync(path.join(store, 'gitdir'), 'utf8').trim());
+  if (!points || !fs.realpathSync(store).startsWith(path.join(common, 'worktrees') + path.sep) || fs.realpathSync(path.dirname(points)) !== fs.realpathSync(tree)) {
+    throw new Error(`Something tampered with the copy in ${tree}, so the race stopped.`);
+  }
+}
+
 // Puts the old versions of edited tests back for one run, so we can say whether
 // the new code still satisfies them.
 async function runOriginalTests(entry, race, files, timeoutMs) {
@@ -239,6 +298,7 @@ export async function finishRace(root, id, { timeoutMs } = {}) {
       rivals.push({ ...result, outcome: 'missing', files: [], added: 0, removed: 0, changedTests: [], tests: { status: 'none' } });
       continue;
     }
+    checkLink(root, entry.tree);
     git(entry.tree, ['add', '-A', '--', '.', ...LITTER]);
     if (!runGit(entry.tree, ['diff', '--cached', '--quiet']).ok) {
       git(entry.tree, [...RACE_IDENTITY, 'commit', '--no-verify', '-q', '-m', `${entry.name}: ${race.task}`.slice(0, 200)]);
@@ -263,16 +323,17 @@ export async function finishRace(root, id, { timeoutMs } = {}) {
 }
 
 // One row per line, because Claude Code won't pre-approve a command that holds
-// JSON: split | Where is it stored? | minimalist#1 a cookie | paranoid#2 a database
+// JSON: split | Where is it stored? | minimalist#1 a cookie !stolen | paranoid#2 a database
+// Each optional !name at the end is an attack that this choice let in.
 export function parseMap(text) {
   return text.split('\n').filter((line) => line.trim()).map((line) => {
     const [result, question, ...parts] = line.split('|').map((part) => part.trim());
     const cells = {};
     for (const part of parts.filter(Boolean)) {
-      const cell = /^([a-z][a-z0-9-]*)(#\d+)\s*(.*)$/.exec(part);
+      const cell = /^([a-z][a-z0-9-]*)(#\d+)\s*(.*?)((?:\s*![a-z0-9-]+)*)$/.exec(part);
       if (!cell) throw new Error(`"${part}" should look like: paranoid#2 a database`);
       if (cells[cell[1]]) throw new Error(`${cell[1]} appears twice in "${question}".`);
-      cells[cell[1]] = { decision: cell[1] + cell[2], label: cell[3] };
+      cells[cell[1]] = { decision: cell[1] + cell[2], label: cell[3], ...(cell[4] && { brokenBy: cell[4].split('!').map((s) => s.trim()).filter(Boolean) }) };
     }
     return { result, question, cells };
   });
@@ -282,6 +343,7 @@ export function parseMap(text) {
 // each cell has to point at a decision that rival really logged.
 export function saveMap(root, id, rows) {
   const race = loadRace(root, id);
+  const attacks = readSabotage(race.folder)?.attacks || [];
   const known = new Map(decisionsOf(race.folder).map((d) => [d.id, d]));
   if (!Array.isArray(rows) || !rows.length) throw new Error('The map needs at least one row.');
   const saved = rows.map((row, index) => {
@@ -296,6 +358,11 @@ export function saveMap(root, id, rows) {
       if (!decision) throw new Error(`${where}: "${cell?.decision}" is not a logged decision.`);
       if (decision.rival !== rivalId) throw new Error(`${where}: ${cell.decision} doesn't belong to ${rivalId}.`);
       cells[rivalId] = { decision: cell.decision, label: clean(cell.label, 40) || clean(decision.choice, 40) };
+      for (const name of cell.brokenBy || []) {
+        const broke = attacks.find((a) => a.name === name)?.results[rivalId]?.outcome === 'broke';
+        if (!broke) throw new Error(`${where}: "${name}" was not proven against ${rivalId}.`);
+      }
+      if (cell.brokenBy) cells[rivalId].brokenBy = cell.brokenBy;
     }
     if (Object.keys(cells).length < 2) throw new Error(`${where}: compare at least two rivals.`);
     return { question, result: row.result, cells };
@@ -306,6 +373,7 @@ export function saveMap(root, id, rows) {
 
 export function cleanRace(root, id, { deleteBranches = false } = {}) {
   const race = loadRace(root, id);
+  removeArena(root, race.folder);
   for (const entry of race.rivals) {
     if (fs.existsSync(entry.tree)) git(root, ['worktree', 'remove', '--force', entry.tree]);
     if (deleteBranches && runGit(root, ['show-ref', '--verify', '--quiet', `refs/heads/${entry.branch}`]).ok) git(root, ['branch', '-D', entry.branch]);

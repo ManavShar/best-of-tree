@@ -1,6 +1,6 @@
 ---
 name: bestoftree
-description: Race three or more rival developers with different beliefs on one coding task, each in a separate copy of the project, then show where their decisions split. Use only when the user asks for a Best of Tree race or types /bestoftree.
+description: Race three or more rival developers with different beliefs on one coding task, each in a separate copy of the project, let a saboteur try to break every version, then show where their decisions split and what each one led to. Use only when the user asks for a Best of Tree race or types /bestoftree.
 argument-hint: '"<task>" [with minimalist, paranoid, gambler]'
 disable-model-invocation: true
 ---
@@ -9,7 +9,7 @@ disable-model-invocation: true
 
 The user's request: $ARGUMENTS
 
-You are running a race, not taking part. You set it up, start the rivals, and report what happened. Never write the feature yourself and never edit the user's files.
+You are running a race, not taking part. You set it up, start the rivals and the Saboteur, and report what happened. Never write the feature yourself and never edit the user's files.
 
 In every command below, `BOT` stands for `node "${CLAUDE_PLUGIN_ROOT}/scripts/bestoftree.mjs"`. Write it out in full each time, run it from the user's project, and give it a call of its own, exactly in the shapes shown here. Those shapes are approved in advance. Anything else, such as a command that is combined with another or uses shell variables, makes the user stop and answer a permission prompt.
 
@@ -25,7 +25,7 @@ Run `BOT cast`. Look briefly at the project, then pick the three rivals most lik
 
 - If the user named rivals, use those. If they named fewer than three, suggest who completes the set.
 - Otherwise ask with AskUserQuestion. Offer your three first, with one line on what they are likely to disagree about here; then a different three; then "I'll choose". If they want to choose, list all eight across two multi-select questions. Any number from three to eight can race.
-- Say what it will cost. If `costPerRival` has numbers, use them: "about X new tokens per rival, measured over N runs here". If it is null, say that nobody has raced here yet, so the cost isn't known, and that each rival costs about as much as doing the task once.
+- Say what it will cost. If `costPerRival` has numbers, use them: "about X new tokens per rival, measured over N runs here". Add `saboteurNewTokens` if it is there. If `costPerRival` is null, say that nobody has raced here yet, so the cost isn't known: each rival costs about as much as doing the task once, and the Saboteur costs about as much as one or two more.
 - If you can't ask questions in this session, use your suggested three and say so.
 
 ## 3. Start
@@ -54,12 +54,30 @@ Add nothing else. Extra hints for one rival would make the race unfair. Then wai
 
 Run `BOT finish <race>`. It saves each version on its own branch and runs the tests itself. Allow up to 10 minutes. Trust these test results over anything a rival said.
 
-## 6. Draw the map
+## 6. Send in the Saboteur
+
+Run `BOT sabotage <race>`. It copies the finished versions, hides who wrote them, and leaves out any that already fail their tests.
+
+- If `lockedBox` is null, tell the user before going on: attack scripts would run with their normal permissions, and Claude Code will ask about each one. On Linux they can install a locked box first with their package manager (`bubblewrap`). Ask whether to go on or skip the Saboteur.
+- If it says no version is left to attack, tell the user and go on to the map.
+
+Then start one agent with `subagent_type: "best-of-tree:saboteur"`, the description "The Saboteur goes to work", and exactly this prompt, using the brief path it gave you:
+
+```
+Read your brief and do your worst: <brief path>
+```
+
+Don't tell it whose version is whose, or what you think of them. When it has finished, run `BOT verify <race>`. That runs every attack twice on every version and keeps only what repeats. Trust that result over anything the Saboteur said.
+
+For each attack that broke something, **read the script** at its `proof` path and the code it attacked. Check that it uses that version the way its author meant, and that the task really requires what the Saboteur expected. Keep any doubts for the report. You can't change the result.
+
+## 7. Draw the map
 
 Run `BOT decisions <race>`. Group the decisions that answer the same question, even if the rivals worded it differently. Then save the map:
 
 ```bash
 BOT map <race> <<'ROWS'
+split | What stops someone guessing passwords? | minimalist#2 nothing !guess-forever | paranoid#1 locks after ten tries
 split | Where is the session stored? | minimalist#1 signed cookie | paranoid#2 database
 agree | When does a session end? | minimalist#3 after 30 days | paranoid#4 after 30 days
 ROWS
@@ -67,17 +85,19 @@ ROWS
 
 - Each line is `split` (they chose differently) or `agree` (they chose the same), then the question, then each rival's decision id and a label. Check the code when you aren't sure.
 - Labels are 40 characters at most and say what was chosen.
+- **Link breaks to the choices that let them in.** Add `!` and the attack's name after the label, as in the first example. Several are fine: `nothing !one !two`. Only do this when that choice really caused that break, and only for attacks whose result was `broke`. This is the most useful part of the map.
 - Leave a rival out of a row if it logged nothing on that question. Never guess on its behalf.
 - Three to six rows. Put the split that changes the result most first.
 - If the rivals barely disagreed, say so. "This task has one obvious answer" is a real finding.
 
-## 7. Report
+## 8. Report
 
 Run `BOT report <race>` and show its output in a code block, unchanged. Then add, in plain words:
 
-- the one split that matters most, and what each side gains and gives up
+- the one split that matters most, what each side gains and gives up, and what the Saboteur did to it
+- any break you have doubts about, and why
 - anything the user should be wary of: failing tests, original tests that no longer pass, an unfinished version
 
-**Don't name a winner.** This version of Best of Tree has no saboteur and no jury yet, so nobody has tried to break these versions. Say so if asked.
+**Don't name a winner.** This version of Best of Tree has no jury yet. Surviving these attacks means nobody found a way in, not that there isn't one.
 
 Nothing has been applied to the project. Tell the user each version is on its own branch, and offer to show the difference for any of them, merge one, or clear up with `BOT clean <race>`. Do none of these until they ask. Only use `--delete-branches` if they ask for the branches to go too.

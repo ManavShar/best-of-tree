@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 export const CLI = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'bestoftree.mjs');
 
+export const tryCommand = (race) => `node "${CLI}" try ${race.id}`;
 export const logCommand = (race, rivalId) => `node "${CLI}" log ${race.id} ${rivalId}`;
 
 function testSection(race) {
@@ -78,4 +79,67 @@ The reply tells you how the others are getting on.
 `;
   fs.mkdirSync(path.dirname(entry.brief), { recursive: true });
   fs.writeFileSync(entry.brief, text);
+}
+
+export function writeSaboteurBrief(race, versions, lab) {
+  const file = path.join(path.dirname(race.rivals[0].brief), 'saboteur.md');
+  const list = versions.map((v) => `## Version ${v.letter}\n\nFolder: \`${v.tree}\`\n\nFiles it added or changed:\n\n${v.files.map((f) => `- ${f}`).join('\n')}`).join('\n\n');
+  const names = versions.map((v) => v.letter);
+  fs.writeFileSync(file, `# Your brief
+
+${names.length} developer${names.length === 1 ? '' : 's'} did this task separately. You don't know who wrote which version.
+
+<task>
+${race.task}
+</task>
+
+${list}
+
+# Attack scripts
+
+One script per attack **per version**, in that version's \`${lab}\` folder, named after the attack:
+
+\`\`\`
+${path.join(versions[0].tree, lab, 'minus-three-mugs.mjs')}
+\`\`\`
+
+Use the project's own language: \`.mjs\`, \`.js\`, \`.cjs\`, \`.ts\` (all run with node), \`.py\`, \`.rb\`, \`.php\` or \`.sh\`. Scripts run from the version's main folder. The last line they print must be \`BROKEN: <what you saw>\` or \`HELD: <what you saw>\`, and they must exit normally:
+
+\`\`\`js
+import { createCart, addItem, total } from '../src/cart.js';
+
+const cart = createCart();
+let refused = false;
+try {
+  addItem(cart, { sku: 'mug', name: 'Mug', price: 900 }, -3);
+} catch {
+  refused = true;
+}
+const owed = total(cart);
+console.log(!refused && owed < 0 ? \`BROKEN: the total is \${owed}\` : \`HELD: \${refused ? 'refused' : \`the total is \${owed}\`}\`);
+\`\`\`
+
+Run one script on one version. The call must be on its own:
+
+\`\`\`bash
+${tryCommand(race)} ${names[0]} minus-three-mugs
+\`\`\`
+
+Scripts run in a box: no internet, 30 seconds, and they can only write inside the version they attack. The version is put back to normal before every run.
+
+# How to log
+
+One JSON object per line, exactly in this shape and on its own:
+
+\`\`\`bash
+${logCommand(race, 'saboteur')} <<'NOTES'
+{"type":"stage","stage":"building"}
+{"type":"attack","name":"minus-three-mugs","title":"Order minus three mugs","expected":"Refuse it, or at least never owe the customer money","because":"...","severity":"serious"}
+{"type":"say","text":"..."}
+NOTES
+\`\`\`
+
+The reply lists any script still missing.
+`);
+  return file;
 }
