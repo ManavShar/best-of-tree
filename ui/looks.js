@@ -203,20 +203,44 @@ const TREE = {
         ctx.globalCompositeOperation = 'source-over';
       }
     }
+    for (const { strand, points, norms } of paths) if (strand.graft) tie(ctx, points, norms, width, Math.round((strand.graft.at - 0.05) * last), '#f0dfb8', 'rgba(4,12,12,.75)');
     for (const p of paths) foliage(ctx, scene, p, twigs[p.k], t);
   },
 };
 
 // Twigs grow where no label needs the space, and in a spray at the tip.
+// Past the graft, a hybrid wears the colours of everyone who gave something.
+const tinted = (strand, s, i) => {
+  const { graft } = strand;
+  return graft && s >= graft.at ? [strand.color, ...graft.colors][i % (graft.colors.length + 1)] : strand.color;
+};
+
+// The string that holds a graft while it grows together.
+function tie(ctx, points, norms, width, at, color, outline) {
+  for (const [w, stroke] of [[5.4, outline], [2.8, color]]) {
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = w;
+    for (let k = -2; k <= 2; k += 1) {
+      const i = Math.min(points.length - 1, Math.max(0, at + k * 2));
+      const half = width(i) / 2 + 4;
+      const [p, m] = [points[i], norms[i]];
+      ctx.beginPath();
+      ctx.moveTo(p.x - m.x * half, p.y - m.y * half + 2);
+      ctx.lineTo(p.x + m.x * half, p.y + m.y * half - 2);
+      ctx.stroke();
+    }
+  }
+}
+
 function twigsOf(scene, { strand, points, norms }, width) {
   const rnd = seeded(`twigs ${strand.id}`);
   const last = points.length - 1;
-  const from = Math.max(0.36, strand.fork + 0.14);
+  const from = strand.graft ? strand.graft.at : Math.max(0.36, strand.fork + 0.14);
   const out = [];
   const grow = (at, angle, length, bend) => {
     const p = points[at];
     const [ex, ey] = [p.x + Math.cos(angle) * length, p.y + Math.sin(angle) * length];
-    out.push({ x: p.x, y: p.y, cx: (p.x + ex) / 2 - Math.sin(angle) * bend, cy: (p.y + ey) / 2 + Math.cos(angle) * bend, ex, ey, w: Math.max(1.4, width(at) * 0.36), length });
+    out.push({ x: p.x, y: p.y, cx: (p.x + ex) / 2 - Math.sin(angle) * bend, cy: (p.y + ey) / 2 + Math.cos(angle) * bend, ex, ey, w: Math.max(1.4, width(at) * 0.36), length, s: at / last });
   };
   const free = strand.side === 'left' ? 1 : -1;
   for (let i = 0; i < 7; i += 1) {
@@ -285,7 +309,7 @@ function foliage(ctx, scene, { strand, points }, twigs, t) {
       }
       // Deep leaves first, bright ones on top, which gives the crown its depth.
       const depth = i / each;
-      const color = mix(mix(strand.color, depth < 0.5 ? '#0c332f' : '#fffde4', depth < 0.5 ? 0.58 - depth * 0.75 : (depth - 0.5) * 0.35 + tone * 0.18), '#4a3325', fall * 0.86);
+      const color = mix(mix(tinted(strand, twig.s, i + q), depth < 0.5 ? '#0c332f' : '#fffde4', depth < 0.5 ? 0.58 - depth * 0.75 : (depth - 0.5) * 0.35 + tone * 0.18), '#4a3325', fall * 0.86);
       ctx.save();
       ctx.translate(x, y);
       ctx.rotate(turn);
@@ -391,6 +415,29 @@ const SPACE = {
         ctx.lineWidth = w * (1 + strand.pick * 0.5);
         ctx.stroke();
       }
+      // Where the beams of others join, their colours run along with it.
+      if (strand.graft && strand.out < 0.5) {
+        const join = Math.round(strand.graft.at * last);
+        strand.graft.colors.forEach((color, j) => {
+          const side = (j % 2 ? 1 : -1) * (3.2 + Math.floor(j / 2) * 3);
+          ctx.beginPath();
+          for (let i = join - 9; i <= last; i += 1) {
+            const near = 1 + 6 * (1 - smooth(clamp((i - join + 9) / 9)));
+            ctx.lineTo(points[i].x + norms[i].x * side * near, points[i].y + norms[i].y * side * near);
+          }
+          for (const [w, a] of [[9, 0.12], [2, 0.95]]) {
+            ctx.strokeStyle = fade(color, a);
+            ctx.lineWidth = w;
+            ctx.stroke();
+          }
+        });
+        const p = points[join];
+        const glow = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, 22);
+        glow.addColorStop(0, 'rgba(255,255,255,.85)');
+        glow.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.fillStyle = glow;
+        ctx.fillRect(p.x - 22, p.y - 22, 44, 44);
+      }
       // Light travels along living threads.
       const pulses = strand.out > 0.5 ? 0 : strand.busy ? 3 : 1 + Math.round(strand.leaf + strand.pick * 3);
       for (let q = 0; q < pulses; q += 1) {
@@ -493,6 +540,21 @@ const TRANSIT = {
       ctx.strokeStyle = color;
       ctx.lineWidth = wide + strand.pick * 3;
       ctx.stroke();
+      // From the interchange on, it carries the colours of the lines that met.
+      if (strand.graft && strand.out < 0.5) {
+        const norms = normals(points);
+        const colors = [strand.color, ...strand.graft.colors];
+        const stripe = (wide + strand.pick * 3) / colors.length;
+        colors.forEach((c, j) => {
+          const off = (j - (colors.length - 1) / 2) * stripe;
+          ctx.beginPath();
+          for (let i = Math.round(strand.graft.at * last); i <= last; i += 1) ctx.lineTo(points[i].x + norms[i].x * off, points[i].y + norms[i].y * off);
+          ctx.strokeStyle = mix(c, '#101418', 0.2);
+          ctx.lineWidth = stripe + 0.4;
+          ctx.stroke();
+        });
+        trace(ctx, points, 0, alive);
+      }
       // Not opened yet: a line without passing tests is still being built.
       if (strand.leaf < 0.98 && strand.out < 0.5) {
         ctx.setLineDash([10, 7]);
@@ -501,7 +563,7 @@ const TRANSIT = {
         ctx.stroke();
         ctx.setLineDash([]);
       }
-      if (strand.pick > 0.02) {
+      if (strand.pick > 0.02 && !strand.graft) {
         ctx.strokeStyle = fade('#ffffff', strand.pick);
         ctx.lineWidth = 2.6;
         ctx.stroke();
@@ -655,7 +717,8 @@ const INK = {
         ctx.stroke();
         ctx.restore();
       }
-      const from = Math.max(0.3, strand.fork + 0.12);
+      const from = strand.graft ? strand.graft.at : Math.max(0.3, strand.fork + 0.12);
+      if (strand.graft) tie(ctx, points, norms, (i) => width(i) * 2, Math.round((strand.graft.at - 0.05) * last), '#b98f4e', '#3a3126');
       for (let i = 0; i < 60; i += 1) {
         const crown = i > 34;
         const s = crown ? 0.88 + rnd() * 0.12 : from + (1 - from) * rnd();
@@ -675,7 +738,7 @@ const INK = {
         leafShape(ctx, size * grown);
         ctx.fillStyle = '#f6f3ea';
         ctx.fill();
-        ctx.fillStyle = fade(tint, 0.1 + (0.22 + lag * 0.18) * (1 - strand.pick) * (1 - strand.settled * 0.75) + strand.pick * (0.55 + lag * 0.4));
+        ctx.fillStyle = fade(strand.graft ? mix(tinted(strand, s, i), '#3a3126', 0.18) : tint, 0.1 + (0.22 + lag * 0.18) * (1 - strand.pick) * (1 - strand.settled * 0.75) + strand.pick * (0.55 + lag * 0.4));
         ctx.fill();
         ctx.strokeStyle = ink;
         ctx.lineWidth = 0.95;

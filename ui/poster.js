@@ -1,6 +1,6 @@
 // One picture of a race, for places that can't play a replay. It uses the same
 // arrangement and the same painters as the page, and adds the words.
-import { layout, nowLine, statusOf, headline } from './model.js';
+import { layout, nowLine, statusOf, headline, bare } from './model.js';
 import { LOOKS, mix } from './looks.js';
 import { sign } from './symbols.js';
 
@@ -100,6 +100,7 @@ export async function drawPoster(view, state, look) {
   if (state.betting) y = write('Watch the replay and place your bet.', 52, y + 2, { font: `22px ${body}`, fill: soft, halo: false });
   const top = y + 12;
 
+  const everyone = state.graft ? [...state.rivals, state.graft.rival] : state.rivals;
   // The biggest scale at which everything still fits.
   let scene;
   let zoom = 1.45;
@@ -109,7 +110,7 @@ export async function drawPoster(view, state, look) {
     if (scene.W * zoom <= WIDTH - 78 && scene.H * zoom <= floor + (style.up ? 34 * zoom : 0) - top + 2) break;
   }
   for (const strand of scene.strands) {
-    const rival = state.rivals.find((r) => r.id === strand.id);
+    const rival = everyone.find((r) => r.id === strand.id);
     const failed = rival.result && !rival.passed;
     Object.assign(strand, { points: strand.samples, busy: false, leaf: rival.passed ? 1 : 0, out: rival.out ? (failed ? 0.75 : 1) : 0, pick: rival.pick ? 1 : rival.favourite ? 0.55 : 0, settled: state.judged ? 1 : 0 });
   }
@@ -122,8 +123,8 @@ export async function drawPoster(view, state, look) {
   ctx.setLineDash([]);
 
   for (const node of scene.nodes) {
-    const own = node.rivals.length === 1 ? state.rivals.find((r) => r.id === node.rivals[0]) : null;
-    const dead = state.judged && node.rivals.every((id) => state.rivals.find((r) => r.id === id).out);
+    const own = node.rivals.length === 1 ? everyone.find((r) => r.id === node.rivals[0]) : null;
+    const dead = state.judged && node.rivals.every((id) => everyone.find((r) => r.id === id).out);
     const ring = dead ? color('quiet') : own ? own.color : color('shared');
     if (look !== 'transit' || node.kind === 'silent') {
       ctx.beginPath();
@@ -140,6 +141,16 @@ export async function drawPoster(view, state, look) {
     const x = scene.up ? node.x + (left ? -17 : 17 + node.push) : node.x - 7;
     let at = scene.up ? node.y - 9 : node.y + (node.kind === 'shared' ? 33 : 17);
     const align = left ? 'right' : 'left';
+    if (node.kind === 'graft') {
+      for (const giver of node.givers) {
+        ctx.beginPath();
+        ctx.arc(x + 5, at + 8, 5, 0, Math.PI * 2);
+        ctx.fillStyle = giver.color || accent;
+        ctx.fill();
+        at = write(`${giver.id === 'you' ? 'an own idea' : `from ${bare(everyone.find((r) => r.id === giver.id).name)}`}${giver.parts > 1 ? ` (${giver.parts})` : ''}`, x + 16, at, { font: `${look === 'ink' ? '' : 'bold '}15px ${body}`, fill: ink, most: 1, width: node.room });
+      }
+      continue;
+    }
     if (node.kind === 'own' || node.kind === 'shared') at = write(node.question, x, at, { font: `${slanted}13.5px ${body}`, fill: soft, width: node.room, most: node.kind === 'own' ? 1 : 2, align });
     write(node.kind === 'silent' ? 'not logged' : node.label, x, at, { font: `${node.kind === 'silent' ? 'italic ' : look === 'ink' ? '' : 'bold '}16px ${body}`, fill: node.kind === 'silent' || dead ? soft : ink, width: node.room, most: node.kind === 'own' ? 2 : 3, align });
   }
@@ -160,6 +171,19 @@ export async function drawPoster(view, state, look) {
     } else write(level.question, level.x - 10, 8, { font, fill: accent, width: level.room, most: 3 });
   }
   for (const strand of scene.strands) {
+    for (const c of strand.closed || []) {
+      const p = strand.samples[Math.round(c.s * (strand.samples.length - 1))];
+      const x = p.x - (scene.up ? c.nth * 27 : 0);
+      ctx.beginPath();
+      if (look === 'transit') ctx.roundRect(x - 13, p.y - 13, 26, 26, 6);
+      else ctx.arc(x, p.y, 13, 0, Math.PI * 2);
+      ctx.fillStyle = '#58c77a';
+      ctx.fill();
+      ctx.strokeStyle = '#0d2b18';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      drawSign('check', x, p.y, 18, '#06170c');
+    }
     for (const b of strand.breaks) {
       const p = strand.samples[Math.round(b.s * (strand.samples.length - 1))];
       const push = b.nth * 27;
@@ -175,7 +199,7 @@ export async function drawPoster(view, state, look) {
       ctx.stroke();
       drawSign('crack', x, p.y, 18, serious ? (look === 'transit' || look === 'ink' ? '#ffffff' : '#180502') : danger);
     }
-    const rival = state.rivals.find((r) => r.id === strand.id);
+    const rival = everyone.find((r) => r.id === strand.id);
     const [words, kind] = statusOf(rival, state);
     const picked = kind === 'pick';
     const small = scene.tight > 0;

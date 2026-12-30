@@ -8,7 +8,7 @@ Best of Tree is a [Claude Code](https://code.claude.com) plugin that shows you. 
 
 ![A race on the live page. Attacks strike from below, one tree branch loses its leaves, another blossoms, and the branches rearrange around the decisions that split them.](docs/reveal.webp)
 
-> **Early days.** Races, the live page, decision maps, the Saboteur, the Jury, betting, shareable replays, rivals who remember and rivals of your own work today. Hybrids are [next](#whats-next).
+> **Early days.** Races, the live page, decision maps, the Saboteur, the Jury, betting, shareable replays, rivals who remember, rivals of your own and hybrids all work today.
 
 ## A real race
 
@@ -179,6 +179,28 @@ That knowledge is the point. After a few races you'll see which of your reasons 
 
 Your record stays in your project, on your computer. To stop being asked, turn off "Offer a bet" in `/config`, or add "no bet" to a race.
 
+## The hybrid
+
+The best version often has a weak spot that another version had already solved. When that happens, you can grow a **hybrid**:
+
+![A finished race. A new branch grows out of the Minimalist's, with leaves in the colours of the two rivals who gave something. It says: Won the duel](docs/hybrid.webp)
+
+1. **You pick the parts.** Claude suggests up to four, from the attacks and from what the jurors liked. You tick the ones you want, or add your own.
+2. **The winner builds it**, in its own style, and may complain about it. ("The Architect opened a stock module to add up two mugs and two mugs. `addItem` has been doing that since before we got here.")
+3. **The old attacks run again.** Weak spots should be closed, and nothing that held may break.
+4. **Then it has to beat the original** in a blind duel. The Saboteur attacks both with new tricks, and two jurors compare them. They aren't told that one is a hybrid.
+5. **You decide.** The original is always still there.
+
+> **A hybrid is allowed to lose.** In the first three real ones, all six weak spots were closed, but the jury preferred one of the originals: that hybrid's new length limit counted line breaks twice, and the simpler version was good enough. Three is a sign, not proof.
+
+You're offered one when you choose a version, if there's something to gain. You can also ask:
+
+```
+/bestoftree make a hybrid from the last race
+```
+
+**It isn't cheap.** Those three cost between 43% and 75% of what their races did. You see the price first. A "quick hybrid" skips the Saboteur and the jury, for about the price of one rival. It's only tested against the old attacks, and it says so.
+
 ## Rivals who remember
 
 When the Saboteur breaks a version, that rival remembers it in your next race. If a trap caught several of them, everybody knows about it.
@@ -267,11 +289,13 @@ Tested on Linux and macOS. Windows is untested.
 - [x] **Replays and posters** you can share, with your code left out
 - [x] **Rivals who remember** what broke them
 - [x] **Rivals of your own**, and packs from other people
-- [ ] A hybrid that combines the best parts, tested like any other version
+- [x] **Hybrids** of the best parts, which have to beat the original
 
 ## Similar projects
 
 Good tools with a different question. [Agent Gladiators](https://github.com/Cedillin/agent-gladiators) and [Agent Arena](https://github.com/JDKrasnick/agentarena) pit AI models against each other, and [AgentHub](https://github.com/alirezarezvani/claude-skills/tree/main/engineering/agenthub) runs several agents and merges the best result. They help you find the best *agent* or *result*. Best of Tree is about the *decisions*.
+
+Combining several attempts isn't new either: Cursor's Best-of-N can ask an agent to combine pieces of them, and [PatchFusion](https://arxiv.org/abs/2607.01597) fuses patches automatically. Here you pick the parts from evidence, and the result has to face the attacks that beat the original.
 
 ## Development
 

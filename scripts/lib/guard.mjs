@@ -95,7 +95,7 @@ const endsWithHeredoc = (lines, word) => lines.length > 2 && lines.indexOf(word)
 // rivals, changing or exporting memories, and above all applying a version to the user's own files.
 const RACE = String.raw`\d{8}-\d{6}-[a-z0-9-]+`;
 const LIMIT = String.raw`(?: --timeout \d{1,5})?`;
-const PLAIN = new RegExp(`^(?:cast|list|rivals|look [a-z][a-z0-9-]*|(?:finish|decisions|report|sabotage|verify|jury|verdict|bets) ${RACE}${LIMIT}|record|memories|bet ${RACE} [a-z0-9-]+(?: --why [a-z]+)?|(?:(?:watch|replay) ${RACE}|demo)(?: --no-open)?|choose ${RACE} [a-z0-9-]+)$`);
+const PLAIN = new RegExp(`^(?:cast|list|rivals|look [a-z][a-z0-9-]*|(?:finish|decisions|report|sabotage|verify|jury|verdict|bets) ${RACE}${LIMIT}|record|memories|parts ${RACE}(?: [a-z0-9-]+)?|recheck ${RACE}${LIMIT}|bet ${RACE} [a-z0-9-]+(?: --why [a-z]+)?|(?:(?:watch|replay) ${RACE}|demo)(?: --no-open)?|choose ${RACE} [a-z0-9-]+)$`);
 export function isRaceCommand(command) {
   const lines = String(command).trim().split('\n');
   const prefix = `node "${CLI}" `;
@@ -103,6 +103,7 @@ export function isRaceCommand(command) {
   const step = lines[0].slice(prefix.length).trim();
   if (lines.length === 1) return PLAIN.test(step);
   if (new RegExp(`^map ${RACE} <<'ROWS'$`).test(step)) return endsWithHeredoc(lines, 'ROWS');
+  if (new RegExp(`^hybrid ${RACE} [a-z0-9-]+(?: --quick)? <<'PARTS'$`).test(step)) return endsWithHeredoc(lines, 'PARTS');
   if (step === "look - <<'RIVAL'") return endsWithHeredoc(lines, 'RIVAL');
   if (new RegExp(`^replay ${RACE} --hide <<'WORDS'$`).test(step)) return endsWithHeredoc(lines, 'WORDS');
   if (new RegExp(`^start --rivals [a-z0-9,-]+(?: --no-memory)?${LIMIT} <<'TASK'$`).test(step)) return endsWithHeredoc(lines, 'TASK');
@@ -135,8 +136,11 @@ export function judge(input) {
     const step = input?.tool_input?.command ?? '';
     if (input?.agent_id || input?.tool_name !== 'Bash' || !isRaceCommand(step)) return null;
     // Running attack scripts without a locked box is the user's call.
-    const verify = new RegExp(` verify (${RACE})`).exec(step);
-    if (verify && !hasBox(findRoot(input.cwd), verify[1])) return null;
+    const [, kind, race] = new RegExp(` (verify|recheck) (${RACE})`).exec(step) || [];
+    const root = findRoot(input.cwd);
+    if (kind === 'verify' && !hasBox(root, race)) return null;
+    // The old attacks come from the race the hybrid belongs to.
+    if (kind === 'recheck' && !hasBox(root, race.replace(/-duel$/, ''))) return null;
     return allow('A step of the race the user started');
   }
   const root = findRoot(input.cwd);
@@ -150,6 +154,15 @@ export function judge(input) {
   const checker = { [SABOTEUR_AGENT]: checkSaboteur, [JUROR_AGENT]: checkJuror }[input.agent_type] || check;
   const verdict = checker(root, me, input, target, command);
   return { ...verdict, root, me };
+}
+
+// "../paranoid/src" reaches a neighbour without a cd or a full path. Tests are
+// full of "../src/cart.js", so only names that belong to the race count.
+function peeks(command, race, rival) {
+  const trees = path.join(race, 'trees');
+  const neighbours = fs.existsSync(trees) ? fs.readdirSync(trees).filter((name) => name !== rival) : [];
+  const off = new Set([...neighbours, 'trees', 'lent', 'briefs', 'arena', 'jury', 'race.json', 'events.jsonl', 'sabotage.json', 'verdict.json']);
+  return [...command.matchAll(/(?:\.\.[\\/]+)+([\w.-]+)/g)].some(([, name]) => off.has(name)) || /(?:\.\.[\\/]+)+[*?[{]/.test(command);
 }
 
 function hasBox(root, race) {
@@ -212,6 +225,8 @@ function check(root, me, input, target, command) {
   if (['Read', 'Grep', 'Glob'].includes(input.tool_name)) {
     if (!target) return deny(`Give a path inside your own folder: ${tree}`);
     if (mine || resolved === realish(path.join(race, 'briefs', `${me.rival}.md`))) return {};
+    // Only a hybrid has anything here: the versions its parts come from.
+    if (fs.existsSync(path.join(race, 'lent')) && within(resolved, realish(path.join(race, 'lent')))) return {};
     const realRoot = realish(root);
     if (!within(resolved, realRoot)) return {};
     const shared = path.relative(realRoot, resolved).split(path.sep);
@@ -225,7 +240,7 @@ function check(root, me, input, target, command) {
     if (!command.trim().startsWith(`cd "${tree}" &&`) && !command.trim().startsWith(`cd ${tree} &&`)) return deny(`Start the command with: cd "${tree}" &&`);
     const elsewhere = command.split(tree).join('');
     if (elsewhere.includes(HOME)) return deny('Other rivals’ folders and the race records are off limits.');
-    if (elsewhere.includes(root) || leaves(command, tree)) return deny(`Stay in your own folder: ${tree}`);
+    if (elsewhere.includes(root) || leaves(command, tree) || peeks(command, race, me.rival)) return deny(`Stay in your own folder: ${tree}`);
     for (const [pattern, reason] of FORBIDDEN) if (pattern.test(command)) return deny(reason);
   }
   return {};

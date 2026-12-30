@@ -14,6 +14,59 @@ export function outcomeOf(verdict, rivalId) {
   return verdict.split.length && !verdict.split.includes(rivalId) ? 'lost' : 'open';
 }
 
+// The hybrid after the events seen so far. It is drawn like one more rival, but
+// it isn't one: it has no part in the race, the bets or the first verdict.
+function graftAt(view, seen, choice) {
+  // An attack that the first jury threw out was never a weak spot.
+  const graft = view.graft && { ...view.graft, old: view.graft.old.filter((a) => !(a.thrownOut && a.before === 'broke')) };
+  const has = (type) => seen.some((e) => e.type === type);
+  if (!graft || !has('graft')) return null;
+  const base = view.rivals.find((r) => r.id === graft.base);
+  const checked = has('graft-checked') && Boolean(graft.result);
+  const struck = has('graft-struck');
+  const judged = has('graft-verdict') && Boolean(graft.verdict);
+  const called = (who) => seen.some((e) => e.type === 'graft-called' && e.who === who);
+  const parts = graft.parts.map((p) => {
+    const note = seen.filter((e) => e.type === 'graft-part' && e.part === p.number).at(-1);
+    return { ...p, did: note?.did ?? null, how: note?.how, file: note?.file, color: view.rivals.find((r) => r.id === p.from)?.color };
+  });
+  const thrown = (a) => judged && graft.verdict.rulings.some((r) => r.attack === a.name && r.rival === 'hybrid' && r.ruling === 'dismissed');
+  const open = checked ? graft.old.filter((a) => a.after === 'broke') : [];
+  const fresh = struck ? graft.attacks.filter((a) => a.results.hybrid?.outcome === 'broke' && !thrown(a)) : [];
+  const winner = judged ? graft.verdict.winner : null;
+  const passed = checked && graft.result.tests !== 'failed' && graft.result.tests !== 'timeout';
+  return {
+    ...graft,
+    parts,
+    checked,
+    struck,
+    judged,
+    attacking: called('saboteur') && !struck,
+    comparing: called('jury') && !judged,
+    closed: checked ? graft.old.filter((a) => a.before === 'broke' && a.after === 'held') : [],
+    rival: {
+      id: 'hybrid',
+      name: 'The Hybrid',
+      belief: base.belief,
+      color: base.color,
+      graft: true,
+      quick: graft.quick,
+      stage: seen.filter((e) => e.type === 'graft-stage').at(-1)?.stage || 'building',
+      decisions: [],
+      says: seen.filter((e) => e.type === 'say' && e.rival === 'hybrid'),
+      result: checked ? graft.result : null,
+      passed,
+      breaks: [...open, ...fresh].map((a) => ({ name: a.name, title: a.title, severity: (judged && graft.verdict.rulings.find((r) => r.attack === a.name && r.rival === 'hybrid')?.ruling) || a.severity || 'minor' })),
+      out: judged ? graft.verdict.ruledOut.find((r) => r.id === 'hybrid')?.reason || null : null,
+      pick: winner === 'hybrid',
+      lost: judged && winner === graft.base,
+      judged,
+      favourite: false,
+      chosen: choice?.rival === 'hybrid',
+    },
+  };
+}
+
 // The race after its first `count` events.
 export function stateAt(view, count) {
   const seen = view.events.slice(0, count);
@@ -24,6 +77,11 @@ export function stateAt(view, count) {
   const judged = has('verdict') && Boolean(view.verdict);
   const mapped = has('map') && Boolean(view.map);
   const attacking = called('saboteur') || seen.some((e) => e.rival === 'saboteur' || e.type === 'attack');
+
+  // Somebody may choose, grow a hybrid after all, and choose again.
+  const lastChoice = seen.filter((e) => e.type === 'choice').at(-1);
+  const choice = lastChoice && view.choice ? { ...view.choice, rival: lastChoice.rival === undefined ? view.choice.rival : lastChoice.rival } : null;
+  const graft = graftAt(view, seen, choice);
 
   const rivals = view.rivals.map((rival) => {
     const mine = seen.filter((e) => e.rival === rival.id);
@@ -43,7 +101,8 @@ export function stateAt(view, count) {
       out: judged ? view.verdict.ruledOut.find((r) => r.id === rival.id)?.reason || null : null,
       pick: judged && view.verdict.recommended?.id === rival.id,
       favourite: judged && view.verdict.split.includes(rival.id),
-      chosen: has('choice') && view.choice?.rival === rival.id,
+      chosen: choice?.rival === rival.id,
+      beaten: Boolean(graft?.rival.pick) && graft.base === rival.id,
     };
   });
 
@@ -74,7 +133,10 @@ export function stateAt(view, count) {
     says: seen.filter((e) => e.type === 'say'),
     betting: has('bets') && !bet && !struck && !judged,
     bet: bet?.rival ? { rival: bet.rival, why: bet.why, outcome: judged ? outcomeOf(view.verdict, bet.rival) : null } : null,
-    chosen: has('choice') ? view.choice : null,
+    chosen: choice,
+    graft,
+    // What the latest news is about: the choice, or a hybrid that came after it.
+    latest: seen.filter((e) => e.type === 'choice' || e.type.startsWith('graft')).at(-1)?.type === 'choice' ? 'choice' : graft ? 'graft' : null,
     since: seen.filter((e) => e.type !== 'say').at(-1)?.at ?? 0,
     complete: count >= view.events.length,
   };
@@ -83,6 +145,16 @@ export function stateAt(view, count) {
 // A few words on how a rival is doing, and what kind of news that is.
 export function statusOf(rival, state) {
   if (rival.chosen) return ['Your choice', 'pick'];
+  if (rival.graft) {
+    if (rival.out) return ['Ruled out', 'out'];
+    if (rival.pick) return ['Won the duel', 'pick'];
+    if (rival.lost) return ['Lost the duel', 'alive'];
+    if (rival.judged) return ['The jury is split', 'alive'];
+    if (rival.result && !rival.passed) return ['Tests fail', 'out'];
+    if (rival.result) return [rival.quick ? 'Not judged' : 'Facing the original', 'alive'];
+    return ['Being built', ''];
+  }
+  if (rival.beaten) return ['Beaten by the hybrid', 'alive'];
   if (rival.out) return ['Ruled out', 'out'];
   if (state.hush && (rival.pick || rival.favourite)) return ['Still standing', 'alive'];
   if (rival.pick) return ['The jury’s pick', 'pick'];
@@ -104,7 +176,16 @@ export function nowLine(view, state) {
   if (state.betting) return 'Who will the jury pick?';
   const names = (list_) => list(list_.map((r) => bare(r.name)));
   const start = (text) => text.replace(/^t/, 'T');
-  if (state.chosen) return state.chosen.rival ? `You chose ${bare(view.rivals.find((r) => r.id === state.chosen.rival).name)}.` : 'You chose none of them.';
+  if (state.latest === 'graft') {
+    const { graft } = state;
+    if (graft.judged) return graft.rival.pick ? 'The hybrid beat the original.' : graft.rival.lost ? 'The hybrid lost. The original is still the better one.' : 'The jurors can’t agree on the hybrid.';
+    if (graft.comparing) return 'Two jurors are comparing the hybrid with the original, without knowing which is which.';
+    if (graft.attacking) return 'The Saboteur is attacking the hybrid and the original, without knowing which is which.';
+    if (graft.struck) return 'The new attacks have been run on both. Next, the verdict.';
+    if (graft.checked) return graft.quick ? 'The hybrid is ready. Nobody has judged it.' : 'The hybrid has faced the old attacks. Next, the duel.';
+    return `${start(bare(view.rivals.find((r) => r.id === graft.base).name))} is building a hybrid.`;
+  }
+  if (state.chosen) return state.chosen.rival === 'hybrid' ? 'You chose the hybrid.' : state.chosen.rival ? `You chose ${bare(view.rivals.find((r) => r.id === state.chosen.rival).name)}.` : 'You chose none of them.';
   if (state.phase === 'mapped' || state.phase === 'judged') {
     if (!view.verdict || !state.judged) return 'The race is over. This is where they split.';
     const { recommended, split } = view.verdict;
@@ -137,6 +218,9 @@ export function pace(view) {
     if (event.type === 'verdict') wait = Math.max(1800, reading);
     if (event.type === 'bet') wait = 3200;
     if (event.type === 'map') wait = view.verdict ? 6500 : 2000;
+    if (event.type === 'graft') wait = 4500;
+    if (event.type === 'graft-part') wait = 1500;
+    if (['graft-checked', 'graft-struck', 'graft-verdict'].includes(event.type)) wait = Math.max(2000, reading);
     if (['choice', 'applied'].includes(event.type)) wait = 7000;
     reading = event.type === 'say' ? Math.min(4200, 1100 + event.text.length * 22) : Math.max(0, reading - wait);
     return Math.round(wait);
@@ -147,13 +231,14 @@ const same = (text) => text.toLowerCase().replace(/[^a-z0-9]+/g, ' ').replace(/\
 
 // Turns the map into a real tree: shared decisions on the trunk, then one fork
 // per question. Rivals travel together for as long as they chose the same.
-export function forkTree(map, rivalIds) {
+export function forkTree(map, rivalIds, twin = {}) {
   const shared = map.filter((row) => row.result === 'agree');
   const groupsOf = (row, members) => {
     const groups = new Map();
     for (const id of members) {
-      const cell = row.cells[id];
-      const key = cell ? same(cell.label) : `silent ${id}`;
+      // A hybrid shares every decision with the version it grew from.
+      const cell = row.cells[twin[id] || id];
+      const key = cell ? same(cell.label) : `silent ${twin[id] || id}`;
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push(id);
     }
@@ -229,11 +314,32 @@ const LABEL = { min: 128, max: 236 };
 
 // Where everything goes. `up` grows from the bottom, otherwise left to right.
 // u runs along the growth, v across it.
+// Who gave how much. What exactly is one click away.
+export function giversOf(graft) {
+  const givers = new Map();
+  for (const p of graft.parts) {
+    const key = p.from || 'you';
+    const giver = givers.get(key) || { id: key, color: p.color || null, parts: 0, in: 0, out: 0 };
+    giver.parts += 1;
+    if (p.did === 'left out') giver.out += 1;
+    else if (p.did) giver.in += 1;
+    givers.set(key, giver);
+  }
+  return [...givers.values()];
+}
+
 export function layout(state, { width, height, up, rope = 5, lines = 'curve' }) {
-  const n = state.rivals.length;
-  const tree = state.map ? forkTree(state.map, state.rivals.map((r) => r.id)) : null;
-  const order = tree ? tree.order : state.rivals.map((r) => r.id);
-  const rows = tree ? tree.levels.length : Math.max(4, ...state.rivals.map((r) => r.decisions.length));
+  const all = state.rivals.length;
+  // Without a map there is no branch to graft anything onto.
+  const graft = state.map ? state.graft : null;
+  const ids = state.rivals.flatMap((r) => (graft?.base === r.id ? [r.id, 'hybrid'] : [r.id]));
+  const tree = state.map ? forkTree(state.map, ids, graft ? { hybrid: graft.base } : {}) : null;
+  if (graft) tree.levels.push({ row: { question: 'What did the hybrid take in?', cells: {}, graft: true }, bundles: (tree.levels.at(-1)?.bundles || [ids]).flatMap((b) => (b.includes('hybrid') && b.length > 1 ? [b.filter((id) => id !== 'hybrid'), ['hybrid']] : [b])) });
+  const order = tree ? tree.levels.at(-1)?.bundles.flat() || tree.order : ids;
+  const n = order.length;
+  const real = (members) => members.filter((id) => id !== 'hybrid');
+  // The graft needs less height than a decision that several rivals made.
+  const rows = tree ? tree.levels.length - (graft && up ? 0.3 : 0) : Math.max(4, ...state.rivals.map((r) => r.decisions.length));
   const trunkStops = tree ? tree.shared.length : 0;
 
   // Sideways, the questions stand along the top.
@@ -288,17 +394,25 @@ export function layout(state, { width, height, up, rope = 5, lines = 'curve' }) 
     tree.shared.forEach((row, k) => {
       const u = up ? 40 + (k + 0.5) * 64 - 10 : 20 + (k + 0.5) * 168;
       const ids = order.filter((id) => row.cells[id]);
-      nodes.push({ key: `row:${row.question}`, kind: 'shared', ...at(u, middle), rivals: ids, label: `${row.cells[ids[0]].label}${ids.length < n ? ` (${ids.length} of ${n} said so)` : ''}`, question: row.question, row, wide: order.length * rope });
+      nodes.push({ key: `row:${row.question}`, kind: 'shared', ...at(u, middle), rivals: ids, label: `${row.cells[ids[0]].label}${ids.length < all ? ` (${ids.length} of ${all} said so)` : ''}`, question: row.question, row, wide: order.length * rope });
     });
     tree.levels.forEach(({ row, bundles }, k) => {
-      const u = root + spread + step * (k + 0.55);
+      const u = root + spread + step * (k + (row.graft && up ? 0.42 : 0.55));
       const level = { question: row.question, row, ...at(u, middle), nodes: [] };
-      levels.push(level);
+      // Upright, the graft explains itself, and a question would only be in the way.
+      if (!(row.graft && up)) levels.push(level);
       for (const members of bundles) {
         const v = fan(u, members.reduce((sum, id) => sum + laneOf[id], 0) / members.length);
         for (const id of members) paths[id].push({ u, v: v + offset(members, id) });
+        if (row.graft) {
+          if (members[0] !== 'hybrid') continue;
+          const node = { key: 'graft', kind: 'graft', ...at(u, v), rivals: ['hybrid'], label: '', question: row.question, givers: giversOf(graft) };
+          nodes.push(node);
+          level.nodes.push(node);
+          continue;
+        }
         const cell = row.cells[members[0]];
-        const node = { key: `${k}:${members.join()}`, kind: cell ? 'split' : 'silent', ...at(u, v), rivals: members, label: cell?.label || 'not logged', question: row.question, row, decisions: members.map((id) => row.cells[id]?.decision).filter(Boolean) };
+        const node = { key: `${k}:${members.join()}`, kind: cell ? 'split' : 'silent', ...at(u, v), rivals: real(members), label: cell?.label || 'not logged', question: row.question, row, decisions: members.map((id) => row.cells[id]?.decision).filter(Boolean) };
         nodes.push(node);
         level.nodes.push(node);
         for (const id of members) for (const name of row.cells[id]?.brokenBy || []) (marks[id] ||= {})[name] = u + (up ? 29 : 36);
@@ -307,7 +421,7 @@ export function layout(state, { width, height, up, rope = 5, lines = 'curve' }) 
   }
 
   const strands = order.map((id) => {
-    const rival = state.rivals.find((r) => r.id === id);
+    const rival = id === 'hybrid' ? graft.rival : state.rivals.find((r) => r.id === id);
     const v = laneOf[id];
     const path = paths[id];
     if (!tree) {
@@ -333,7 +447,7 @@ export function layout(state, { width, height, up, rope = 5, lines = 'curve' }) 
     // damage shows near the end of the branch.
     const breaks = rival.breaks.map((b, k) => {
       const linked = marks[id]?.[b.name];
-      const s = share(linked ?? end - (up ? 30 : 40) - k * 24);
+      const s = share(linked ?? end - (up ? 30 : 40) - k * 24 - (id === 'hybrid' && !up ? graft.closed.length * 28 : 0));
       return { ...b, s, linked: linked !== undefined };
     });
     const together = {};
@@ -341,13 +455,19 @@ export function layout(state, { width, height, up, rope = 5, lines = 'curve' }) 
       const key = b.s.toFixed(3);
       b.nth = together[key] = (together[key] ?? -1) + 1;
     });
-    return { id, color: rival.color, samples, tip: at(end, fan(end, v)), breaks, fork: share(root), side: up && v < middle - 1 ? 'left' : 'right' };
+    const scion = id === 'hybrid' && {
+      graft: { at: share(root + spread + step * (tree.levels.length - 1 + (up ? 0.42 : 0.55))), colors: [...new Set(graft.parts.filter((p) => p.did !== 'left out' && p.color).map((p) => p.color))] },
+      // Upright they sit side by side. Sideways they line up in front of the name.
+      closed: graft.closed.map((a, k) => ({ name: a.name, title: a.title, nth: up ? k + (rival.breaks.length ? 1 : 0) : 0, s: share(end - (up ? 24 : 24 + k * 28)) })),
+    };
+    return { id, color: rival.color, ...scion, samples, tip: at(end, fan(end, v)), breaks, fork: share(root), side: up && v < middle - 1 && id !== 'hybrid' ? 'left' : 'right' };
   });
 
   // Labels lean outwards, and give way to the next branch.
   for (const node of nodes) {
     const across = up ? node.x : node.y;
-    node.side = up && node.kind !== 'shared' && across < middle - 1 ? 'left' : 'right';
+    // A graft always grows to the right, so its words stand clear of it there.
+    node.side = up && !['shared', 'graft'].includes(node.kind) && across < middle - 1 ? 'left' : 'right';
     node.room = label;
     node.push = up && node.kind === 'shared' ? (order.length * rope) / 2 + 16 : 0;
     if (!up) {

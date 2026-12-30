@@ -146,7 +146,8 @@ export function makeShareable(root, id, { hide = [] } = {}) {
   view.rivals.forEach(() => count('branch name'));
 
   // Attack names are short codes that nobody sees, so number them.
-  const codes = new Map((view.sabotage?.attacks || []).map((a, i) => [a.name, `a${i + 1}`]));
+  const { graft } = view;
+  const codes = new Map([...(view.sabotage?.attacks || []).map((a, i) => [a.name, `a${i + 1}`]), ...(graft?.attacks || []).map((a, i) => [a.name, `b${i + 1}`])]);
   const code = (name) => codes.get(name) || 'a0';
   const cite = (text) => {
     if (text === 'tests') return text;
@@ -163,10 +164,10 @@ export function makeShareable(root, id, { hide = [] } = {}) {
     if (e.file) count('file name');
     events.push({
       at: Math.round(e.at / 100) * 100,
-      ...pick(e, ['type', 'rival', 'stage', 'who', 'juror', 'id', 'severity']),
+      ...pick(e, ['type', 'rival', 'stage', 'who', 'juror', 'id', 'severity', 'part', 'did']),
       // Viewers may know that experience played a part, but not what it was.
       ...(e.memory && { memory: true }),
-      ...words(e, ['question', 'choice', 'over', 'why', 'text', 'title', 'expected', 'because']),
+      ...words(e, ['question', 'choice', 'over', 'why', 'text', 'title', 'expected', 'because', 'how']),
       ...(e.type === 'attack' && { name: code(e.name) }),
     });
   }
@@ -205,6 +206,19 @@ export function makeShareable(root, id, { hide = [] } = {}) {
       jurors: view.verdict.jurors.map((j) => ({ ...pick(j, ['seat', 'ranking', 'margin']), why: clean(j.why), points: j.points.map((p) => ({ ...pick(p, ['rival', 'side']), point: clean(p.point), cite: cite(p.cite) })) })),
       points: Object.fromEntries(Object.entries(view.verdict.points).map(([rival, points]) => [rival, points.map((p) => ({ ...pick(p, ['side', 'both']), point: clean(p.point), cite: cite(p.cite) }))])),
     },
+    graft: graft && {
+      ...pick(graft, ['base', 'quick']),
+      parts: graft.parts.map((p) => ({ ...pick(p, ['number', 'kind', 'from']), ...(p.attack && { attack: code(p.attack) }), text: clean(p.text) })),
+      result: graft.result && pick(graft.result, ['outcome', 'tests', 'added', 'removed', 'files']),
+      old: graft.old.map((a) => ({ name: code(a.name), ...pick(a, ['part', 'before', 'after', 'thrownOut']), ...words(a, ['title', 'expected', 'saw']) })),
+      attacks: graft.attacks.map((a) => ({ name: code(a.name), ...pick(a, ['severity']), ...words(a, ['title', 'expected', 'because']), results: Object.fromEntries(Object.entries(a.results).map(([rival, r]) => [rival, { outcome: r.outcome, saw: clean(r.saw || '') }])) })),
+      verdict: graft.verdict && {
+        ...pick(graft.verdict, ['winner', 'margin']),
+        ruledOut: graft.verdict.ruledOut.map((r) => ({ id: r.id, reason: clean(r.reason) })),
+        rulings: graft.verdict.rulings.map((r) => ({ attack: code(r.attack), ...pick(r, ['rival', 'ruling']) })),
+        jurors: graft.verdict.jurors.map((j) => ({ ...pick(j, ['seat', 'ranking', 'margin']), why: clean(j.why) })),
+      },
+    },
     maker: { bet: view.bet?.rival ?? null, kept: view.choice?.rival ?? null, chose: Boolean(view.choice) },
   };
   // An attack that was only planned has no result, and so no number.
@@ -235,14 +249,14 @@ function renamed(value, names) {
 // What the version you kept is known to be weak against. Sharing the replay
 // tells everybody.
 function weaknessesOf(view, clean) {
+  const { graft } = view;
   const kept = view.choice ? view.choice.rival : view.verdict?.recommended?.id;
   if (!kept || !view.sabotage) return { rival: null, titles: [] };
-  const thrown = (attack) => view.verdict?.rulings.some((r) => r.attack === attack && r.rival === kept && r.ruling === 'dismissed');
-  return {
-    rival: view.rivals.find((r) => r.id === kept).name,
-    kept: Boolean(view.choice),
-    titles: view.sabotage.attacks.filter((a) => a.results[kept]?.outcome === 'broke' && !thrown(a.name)).map((a) => clean(a.title)),
-  };
+  const thrown = (verdict, attack) => verdict?.rulings.some((r) => r.attack === attack && r.rival === kept && r.ruling === 'dismissed');
+  const hybrid = kept === 'hybrid';
+  const first = hybrid ? graft.old.filter((a) => a.after === 'broke' && !a.thrownOut) : view.sabotage.attacks.filter((a) => a.results[kept]?.outcome === 'broke' && !thrown(view.verdict, a.name));
+  const later = (graft?.attacks || []).filter((a) => a.results[kept]?.outcome === 'broke' && !thrown(graft.verdict, a.name));
+  return { rival: hybrid ? 'The Hybrid' : view.rivals.find((r) => r.id === kept).name, kept: Boolean(view.choice), titles: [...first, ...later].map((a) => clean(a.title)) };
 }
 
 const FAMILIAR = new Set('I API APIs JSON HTML CSS HTTP HTTPS SQL SQLite CSV PDF URL URLs ID IDs SKU UUID NaN Map Set Date Object Array Promise TypeError RangeError Error Postgres MySQL Redis Node Python JavaScript TypeScript React Letter English Saboteur Minimalist Paranoid Speedrunner Craftsman Champion User Architect Old-Timer Gambler Monday Tuesday Wednesday Thursday Friday Saturday Sunday January February March April May June July August September October November December'.split(' '));

@@ -40,6 +40,7 @@ const SIGNS = {
   'old-timer': '<circle cx="12" cy="14" r="7"/><path d="M12 14v-4M12 14l3 1.5M10 3.5h4M12 3.5V7"/>',
   gambler: '<rect x="4.5" y="4.5" width="15" height="15" rx="3"/><path d="M9 9h.01M15 15h.01M12 12h.01M15 9h.01M9 15h.01" stroke-width="2.8"/>',
   saboteur: '<path d="M3 9c3-2 6-2 9 0 3-2 6-2 9 0 0 5-2 8-5 8-2 0-3-2-4-2s-2 2-4 2c-3 0-5-3-5-8z"/><path d="M7 11.5c1-.7 2-.7 3 0M14 11.5c1-.7 2-.7 3 0"/>',
+  hybrid: '<path d="M12 21v-7M12 14C12 9 8 9 6.5 4M12 14c0-5 4-5 5.5-10M9.5 16.5l5-1.5M9.5 19l5-1.5"/>',
   juror: '<path d="M12 4v16M7 20h10M5 7h14M5 7l-3 6h6zM19 7l-3 6h6z"/>',
   acorn: '<path d="M4.5 10.5C4.5 7 7.5 5 12 5s7.5 2 7.5 5.5zM12 5V2.5"/><path d="M6.5 10.5c0 5 2.5 7.5 5.5 10 3-2.5 5.5-5 5.5-10"/>',
   rings: '<circle cx="12" cy="12" r="9"/><circle cx="11.5" cy="12.5" r="5.5"/><circle cx="11" cy="13" r="2"/>',

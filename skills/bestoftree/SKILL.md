@@ -1,7 +1,7 @@
 ---
 name: bestoftree
 description: Race three or more rival developers with different beliefs on one coding task, each in a separate copy of the project, optionally let a saboteur try to break every version, have a blind jury recommend one, and show where their decisions split and what each one led to. Use only when the user asks for a Best of Tree race or types /bestoftree.
-argument-hint: '"<task>" [with minimalist, paranoid, gambler] [with|no saboteur] [no bet] [no memory] | demo | last race | my bets | share last race | memories | rivals | new rival | add rivals from <link>'
+argument-hint: '"<task>" [with minimalist, paranoid, gambler] [with|no saboteur] [no bet] [no memory] | hybrid | demo | last race | my bets | share last race | memories | rivals | new rival | add rivals from <link>'
 disable-model-invocation: true
 ---
 
@@ -18,6 +18,7 @@ In every command below, `BOT` stands for `node "${CLAUDE_PLUGIN_ROOT}/scripts/be
 - **`demo`**: run `BOT demo`, say in a sentence that it plays a real recorded race in about a minute, and stop.
 - **An earlier race** ("the last race", "show me the login race"): run `BOT list`, pick the match, run `BOT watch <race>`, and stop. If the page can't open here, run `BOT report <race>` instead.
 
+- **`hybrid`** ("make a hybrid"), for this race or an earlier one: follow [Growing a hybrid](#growing-a-hybrid), and stop.
 - **`share`**, for this race or an earlier one (`share last race`): follow [Making a replay](#making-a-replay), and stop.
 - **`my bets`**: run `BOT record` and sum it up in a few plain sentences: how many they called, the current streak, and which reasons they can trust. Under five bets, say it's too early to tell. Then stop.
 
@@ -166,6 +167,8 @@ The jury advises. **The user decides.** Don't call a version the winner before t
 
 ## 10. The user's call
 
+First run `BOT parts <race>`. If `worthOffering` is true, another version solved something the best one didn't, so one of the options below is **"Make a hybrid"**. Say in its description what it would fix, whose solution that is, and that it costs about half to three quarters of what the race did. If they pick it, follow [Growing a hybrid](#growing-a-hybrid), and come back here with the result. If it's false, don't offer one, but make one if they ask. If the jury was split, run it once for each version the jurors picked.
+
 Ask with AskUserQuestion which version they want. Put the jury's pick first and say so in its label. Then offer the other versions that weren't ruled out, then "None of them". If there are more than four options, leave out the lowest ranked and mention that they can name any version. If the jury was split, say so and don't mark a favourite. If they pick a version that was ruled out, remind them once why, and respect their choice.
 
 Record it with `BOT choose <race> <rival>`, or `none`.
@@ -183,6 +186,44 @@ Afterwards, offer to clear up with `BOT clean <race>`. Every version stays on it
 If you can't ask questions in this session, stop after the report and tell them how to choose.
 
 When everything is done, you may add one short line: they can say "share" to make a replay for other people. Mention it once, and never make one unasked.
+
+## Growing a hybrid
+
+A hybrid starts from one version and takes in parts of others. The rival who wrote the starting version builds it. Then it has to beat the original in a blind duel, and **it's allowed to lose**.
+
+1. **The base.** The jury's pick, unless the user names another version. If the jury was split, ask. Run `BOT parts <race> <version>`. If `alreadyMade` is true, a race has only one hybrid, so show the user that one with `BOT report <race>`.
+2. **The parts.** Suggest up to four, and only what the evidence supports:
+   - from `fixes` first, the weak spots that others solved. Leave out one that the user wouldn't care about, and say so. If several solved it, look at their code and pick the solution that suits the base best
+   - then from `jurorsLiked` and `splits`, if it's something the user would notice. A different design is not a part. Neither is something that contradicts the base's whole approach
+   - fewer is better. If only one is worth it, suggest one
+3. **Ask with AskUserQuestion**, with `multiSelect` on, one option per part: what it brings, from whom, and why. If there's only one part, add the option "Nothing, keep the original". State the price in the question itself, from `cost`: one rival (`newTokens`), the Saboteur (`saboteurNewTokens`) and the jury (`juryNewTokens`), together. If a number is missing, say that it's not known here yet. Mention that a **quick hybrid** skips the last two, and is only tested against the old attacks. They can type parts of their own.
+4. **Start it**, with one line for each part. `fix` needs the attack's name. Add `--quick` after the version if they want that:
+
+```bash
+BOT hybrid <race> <version> <<'PARTS'
+fix | numeric-sku | minimalist | Sell products whose number isn't written as text
+idea | doorkeeper | Say which prices changed, with the old and the new price
+own | Round halves up
+PARTS
+```
+
+   If this is an earlier race, or its page was closed, run `BOT watch <race>` too. The hybrid grows on the page of the race it came from.
+
+   It returns the id of the duel. **Use that id in every step below**, up to the verdict.
+5. **Build.** Start one agent with `subagent_type: "best-of-tree:rival"`, a description like "The Minimalist builds the hybrid", and exactly this prompt:
+
+```
+Read your brief and build the hybrid: <brief path>
+```
+
+6. **Check.** Run `BOT recheck <duel>`. It runs the tests and every attack from the race. If `sendBack` has a text, resume that same agent once with exactly that text, then run `BOT recheck <duel>` again. Then run `BOT finish <duel>`. For a quick hybrid, go on to step 8.
+7. **The duel.** The Saboteur and then the jury, exactly as in steps 6 and 7 of a race, but with the duel's id: `BOT sabotage <duel>`, the Saboteur, `BOT verify <duel>`, `BOT jury <duel>`, both jurors, `BOT verdict <duel>`. There's no bet. **Never tell the Saboteur or the jurors that one version is a hybrid**, or anything about the parts.
+8. **Report.** Run `BOT report <race>`, and tell the user in plain words:
+   - who won the duel and why, or that nobody judged it, if it was quick. If the hybrid lost, say so first, without softening it
+   - which weak spots are closed, and just as clearly what is still open, newly broken, left out or couldn't be checked
+   - how much bigger it got
+   - the builder's best line, if there's a good one
+9. **The user's call**, as in step 10 of a race: the winner of the duel first, then the other one, then the rest. The hybrid's name in commands is `hybrid`: `BOT choose <race> hybrid`, `git diff --stat HEAD bestoftree/<race>/hybrid`, `BOT apply <race> hybrid`.
 
 ## Making a rival
 

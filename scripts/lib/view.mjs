@@ -9,6 +9,7 @@ import { readSabotage, readVersions } from './sabotage.mjs';
 import { readVerdictFile } from './jury.mjs';
 import { mergePoints } from './report.mjs';
 import { KINDS, memoriesOf } from './memory.mjs';
+import { HYBRID, loadDuel, readOld } from './hybrid.mjs';
 import { REASONS, formOf, readBet, recordOf } from './bets.mjs';
 
 // Notes are written by AI and sometimes hold a full path. Keep the end of it.
@@ -38,6 +39,52 @@ function memoriesFor(root, race) {
     const own = now.find((x) => x.owner === r.id && x.key === m.key);
     return { ...pick(m, ['key', 'kind', 'shared', 'broken', 'examples', 'imported']), heldSince: own?.heldSince ?? null };
   })]));
+}
+
+// The hybrid of a race, and what happened to it, as events for the same page.
+function graftOf(root, race, zero) {
+  const duel = loadDuel(root, race.id);
+  if (!duel) return { graft: null, events: [] };
+  const { folder } = duel;
+  const [old, sabotage, verdict] = [readOld(folder), readSabotage(folder), readVerdictFile(folder)];
+  const done = readResults(folder)?.rivals.find((r) => r.id === HYBRID);
+  const events = [];
+  const held = [];
+  for (const event of readEvents(folder)) {
+    const add = (type, more = {}) => events.push({ at: Math.max(0, Date.parse(event.at) - zero), type, ...more });
+    if (event.type === 'say') {
+      // The same rules as in the race: no jokes that give the result away.
+      if (event.rival === SABOTEUR && !events.some((e) => e.type === 'graft-struck')) held.push(event.text);
+      else if (!JURORS.includes(event.rival)) add('say', { rival: event.rival, text: event.text });
+      else if (verdict) add('say', { juror: JURORS.indexOf(event.rival) + 1, text: event.text });
+    } else if (event.rival === HYBRID && event.type === 'stage') add('graft-stage', { stage: event.stage });
+    else if (event.type === 'part') add('graft-part', pick(event, ['part', 'did', 'how', 'file']));
+    else if (event.type === 'start') add('graft');
+    else if (event.type === 'rechecked') add('graft-checked');
+    else if (event.type === 'called') add('graft-called', { who: event.who });
+    else if (event.type === 'sabotage') {
+      add('graft-struck');
+      for (const text of held.splice(0)) add('say', { rival: SABOTEUR, text });
+    } else if (event.type === 'verdict' && !event.rival) add('graft-verdict');
+  }
+  return {
+    events,
+    graft: {
+      base: duel.grewFrom,
+      quick: duel.quick,
+      parts: duel.parts.map((p) => pick(p, ['number', 'kind', 'attack', 'from', 'text'])),
+      result: old && { outcome: 'built', tests: old.tests, ...old.grown, tokens: done?.usage?.newTokens ?? null, branch: duel.rivals.find((r) => r.id === HYBRID).branch },
+      old: (old?.attacks || []).map((a) => pick(a, ['name', 'title', 'expected', 'part', 'before', 'after', 'saw', 'thrownOut'])),
+      attacks: (sabotage?.attacks || []).filter((a) => !a.again).map((a) => ({ ...pick(a, ['name', 'title', 'expected', 'because', 'severity']), results: Object.fromEntries(Object.entries(a.results).map(([rival, r]) => [rival, pick(r, ['outcome', 'saw'])])) })),
+      verdict: verdict && {
+        winner: verdict.recommended?.id ?? null,
+        margin: verdict.recommended?.margin ?? null,
+        ruledOut: verdict.ruledOut,
+        rulings: verdict.rulings,
+        jurors: verdict.jurors.map((j) => ({ seat: JURORS.indexOf(j.juror) + 1, ...pick(j, ['ranking', 'margin', 'why', 'points']) })),
+      },
+    },
+  };
 }
 
 export function buildView(root, id) {
@@ -85,6 +132,12 @@ export function buildView(root, id) {
     events.splice(after < 0 ? events.length : after, 0, { at: after < 0 ? last : events[after].at, type: 'map' });
   }
 
+  const { graft, events: grown } = graftOf(root, race, zero);
+  if (grown.length) {
+    events.push(...grown);
+    events.sort((a, b) => a.at - b.at);
+  }
+
   const view = {
     id: race.id,
     task: race.task,
@@ -124,9 +177,11 @@ export function buildView(root, id) {
     form: formOf(root, id),
     record: recordOf(root),
     choice: choice && pick(choice, ['rival', 'juryPick', 'ruledOut']),
+    graft,
   };
   return cleaner(root)(view);
 }
 
 // Nothing more is coming once the user has decided.
-export const isOver = (view) => view.events.some((e) => e.type === 'choice');
+// A hybrid that is started after the choice opens the race again.
+export const isOver = (view) => view.events.filter((e) => e.type === 'choice' || e.type.startsWith('graft')).at(-1)?.type === 'choice';

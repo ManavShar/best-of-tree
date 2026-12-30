@@ -2,10 +2,11 @@
 import { SABOTEUR, JURORS, loadRace, readEvents, readResults, appendEvent } from './race.mjs';
 import { ATTACK_NAME, readVersions, readSabotage, missingScripts, attacksOf } from './sabotage.mjs';
 import { KINDS as ATTACK_KINDS, recentJokes } from './memory.mjs';
+import { HYBRID, partNotes } from './hybrid.mjs';
 import { checkCitation, lettersIn, outstanding, readBench, readVerdictFile } from './jury.mjs';
 
 export const STAGES = ['planning', 'building', 'testing', 'done', 'stuck'];
-export const LIMITS = { title: 70, expected: 160, because: 240, question: 140, choice: 200, over: 200, why: 400, file: 200, text: 240, point: 260 };
+export const LIMITS = { title: 70, expected: 160, because: 240, question: 140, choice: 200, over: 200, why: 400, file: 200, text: 240, point: 260, how: 240 };
 
 // Notes end up in terminals and web pages, so control characters are removed.
 export function clean(value, limit) {
@@ -50,9 +51,16 @@ const KINDS = {
       event.memory = note.memory;
     }
   },
-  attack: (note, event, where) => {
+  part: (note, event, where, { race }) => {
+    event.part = oneOf(note, 'part', race.parts.map((p) => p.number), where);
+    event.did = oneOf(note, 'did', ['taken', 'adapted', 'left out'], where);
+    need(event, note, ['how'], where, 'a part');
+    event.file = clean(note.file, LIMITS.file);
+  },
+  attack: (note, event, where, { race }) => {
     if (!ATTACK_NAME.test(note.name || '')) throw new Error(`${where}: "name" must look like: minus-three-mugs`);
     event.name = note.name;
+    if (race.parent && readSabotage(loadRace(race.root, race.parent).folder)?.attacks.some((a) => a.name === note.name)) throw new Error(`${where}: "${note.name}" has been tried already. Find something new.`);
     event.severity = oneOf(note, 'severity', ['serious', 'minor'], where);
     event.kind = oneOf(note, 'kind', Object.keys(ATTACK_KINDS), where);
     need(event, note, ['title', 'expected', 'because'], where, 'an attack');
@@ -104,6 +112,10 @@ function roleOf(race, who) {
   }
   if (!race.rivals.some((r) => r.id === who)) throw new Error(`${who} is not in this race.`);
   if (readResults(race.folder)) over();
+  if (race.parent) {
+    if (who !== HYBRID) throw new Error('This version is finished. Only the hybrid is being built.');
+    return ['stage', 'part', 'say'];
+  }
   return ['stage', 'decision', 'say'];
 }
 
@@ -131,6 +143,9 @@ export function logNotes(root, id, who, notes) {
   } else if (JURORS.includes(who)) {
     const left = outstanding(race.folder, who);
     reply.push(left.length ? `Still to do: ${left.join('; ')}.` : 'Your part is complete.');
+  } else if (who === HYBRID && race.parent) {
+    const left = race.parts.filter((p) => !partNotes(race.folder).some((n) => n.part === p.number)).map((p) => p.number);
+    reply.push(left.length ? `Still to report: part ${left.join(', ')}.` : 'Every part is reported.');
   } else {
     reply.push(`Race news: ${raceNews(race, who).join(' ')}`);
   }

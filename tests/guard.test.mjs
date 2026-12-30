@@ -105,13 +105,13 @@ test('the race’s own steps are approved, but only in their exact shape', async
   const id = '20300102-030405-add-login';
   const bot = `node "${CLI}"`;
   const yes = [
-    'cast', 'list', `finish ${id}`, `finish ${id} --timeout 900`, `decisions ${id}`, `report ${id}`, `jury ${id}`, `verdict ${id}`, `choose ${id} old-timer`, `choose ${id} none`, `watch ${id}`, `watch ${id} --no-open`, 'demo', `replay ${id}`, `replay ${id} --hide <<'WORDS'\nAcme $(x)\nWORDS`, `bets ${id}`, `bet ${id} paranoid --why sturdy`, `bet ${id} none`, 'record', 'memories', 'rivals', 'look librarian', "look - <<'RIVAL'\n---\nname: x\n---\nRIVAL", "start --rivals r2-d2,b,c <<'TASK'\nx\nTASK",
+    'cast', 'list', `finish ${id}`, `finish ${id} --timeout 900`, `decisions ${id}`, `report ${id}`, `jury ${id}`, `verdict ${id}`, `choose ${id} old-timer`, `choose ${id} none`, `watch ${id}`, `watch ${id} --no-open`, 'demo', `replay ${id}`, `replay ${id} --hide <<'WORDS'\nAcme $(x)\nWORDS`, `bets ${id}`, `bet ${id} paranoid --why sturdy`, `bet ${id} none`, 'record', 'memories', `parts ${id}`, `parts ${id} old-timer`, `hybrid ${id} paranoid <<'PARTS'\nown | x\nPARTS`, `hybrid ${id} paranoid --quick <<'PARTS'\nown | x\nPARTS`, 'rivals', 'look librarian', "look - <<'RIVAL'\n---\nname: x\n---\nRIVAL", "start --rivals r2-d2,b,c <<'TASK'\nx\nTASK",
     "start --rivals a,b,c --no-memory <<'TASK'\nx\nTASK",
     `map ${id} <<'ROWS'\nsplit | Where? | paranoid#1 $(rm -rf x) | gambler#1 there\nROWS`,
     "start --rivals minimalist,old-timer,paranoid <<'TASK'\nadd `login`; it's \"new\"\nTASK",
   ];
   const no = [
-    `bet ${id} x --why $(ls)`, `watch ${id} && ls`, `replay ${id} --hide <<'WORDS'\nWORDS\nls\nWORDS`, 'look /etc', 'look ./x', 'look https://github.com/a/b', 'look a b', 'add - abc', 'add x abc --project', 'approve librarian abc', 'remove librarian', "look - <<'RIVAL'\nx\nRIVAL\nls", 'forget everything', 'export', 'import x.json --yes', 'memories; ls', `apply ${id} paranoid`, `choose ${id} x; ls`, `clean ${id}`, `clean ${id} --delete-branches`, 'cast; ls', 'cast && ls', `report ${id} > src/a.js`, `report $(ls)`, `report ${id}\nls`,
+    `bet ${id} x --why $(ls)`, `watch ${id} && ls`, `replay ${id} --hide <<'WORDS'\nWORDS\nls\nWORDS`, `hybrid ${id} paranoid`, `hybrid ${id} paranoid <<'PARTS'\nx\nPARTS\nls`, `apply ${id} hybrid`, 'look /etc', 'look ./x', 'look https://github.com/a/b', 'look a b', 'add - abc', 'add x abc --project', 'approve librarian abc', 'remove librarian', "look - <<'RIVAL'\nx\nRIVAL\nls", 'forget everything', 'export', 'import x.json --yes', 'memories; ls', `apply ${id} paranoid`, `choose ${id} x; ls`, `clean ${id}`, `clean ${id} --delete-branches`, 'cast; ls', 'cast && ls', `report ${id} > src/a.js`, `report $(ls)`, `report ${id}\nls`,
     "start --rivals a,b,c --test 'rm -rf x' <<'TASK'\nx\nTASK", "start --rivals a,b,c --ignore-uncommitted <<'TASK'\nx\nTASK",
     "start --rivals a,b,c <<'TASK'\nx\nTASK\nls", "start --rivals a,b,c <<TASK\n$(ls)\nTASK", `map ${id} <<'ROWS'\nROWS\nls\nROWS`,
   ];
@@ -149,4 +149,11 @@ test('the hook answers Claude Code, records what it blocked and stays quiet othe
   const results = await finishRace(root, race.id);
   assert.deepEqual(results.rivals[0].usage, { newTokens: 40, cachedTokens: 100 });
   assert.deepEqual(results.rivals.map((r) => r.guarded), [true, false, false], 'rivals the guard never saw are reported');
+});
+
+test('a neighbour can’t be reached through a relative path', async (t) => {
+  const { bash, other } = await setUp(t);
+  const name = path.basename(other.tree);
+  for (const command of [`cat ../${name}/src/greet.js`, `ls src/../../${name}`, `grep -r x ../../briefs`, 'cat ../../events.jsonl', 'cat ../*/src/greet.js', `diff src/greet.js ../../trees/${name}/src/greet.js`]) assert.equal(bash(command).decision, 'deny', command);
+  for (const command of ["cat > test/x.test.js <<'EOF'\nimport { greet } from '../src/greet.js';\nEOF", 'cat test/../src/greet.js', 'npm test -- ../test']) assert.notEqual(bash(command).decision, 'deny', command);
 });

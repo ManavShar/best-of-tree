@@ -14,7 +14,7 @@ try {
 if (!/^best-of-tree:(rival|saboteur|juror)$/.test(input.agent_type || '') && !(mode === 'guard' && String(input.tool_input?.command).includes('bestoftree.mjs'))) process.exit(0);
 
 const { judge, findRoot, boundTo } = await import('./lib/guard.mjs');
-const { appendEvent, raceFolder, decisionsOf, readResults, SABOTEUR, JURORS } = await import('./lib/race.mjs');
+const { appendEvent, raceFolder, loadRace, decisionsOf, readResults, SABOTEUR, JURORS } = await import('./lib/race.mjs');
 
 if (mode === 'guard') {
   let verdict;
@@ -50,6 +50,11 @@ if (mode === 'guard') {
     const folder = raceFolder(root, me.race);
     const left = readVerdictFile(folder) ? [] : outstanding(folder, me.rival);
     if (left.length) console.log(JSON.stringify({ decision: 'block', reason: `The jury can't finish without you. Still to do: ${left.join('; ')}. Log it with the log command from your brief.` }));
+  } else if (me && !input.stop_hook_active && loadRace(root, me.race).parent) {
+    const { partNotes } = await import('./lib/hybrid.mjs');
+    const { parts, folder } = loadRace(root, me.race);
+    const left = parts.filter((p) => !partNotes(folder).some((n) => n.part === p.number)).map((p) => p.number);
+    if (!readResults(folder) && left.length) console.log(JSON.stringify({ decision: 'block', reason: `Say what became of part ${left.join(' and ')}, with the log command from your brief. Then finish.` }));
   } else if (me && !input.stop_hook_active) {
     const folder = raceFolder(root, me.race);
     // A rival with no decisions leaves a hole in the map, so ask once more.

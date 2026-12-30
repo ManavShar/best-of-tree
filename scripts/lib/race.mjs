@@ -4,6 +4,7 @@ import { git, runGit, RACE_IDENTITY } from './git.mjs';
 import { HOME, projectRoot, uncommitted, fingerprint, detectTestCommand, runTests, isTestFile } from './project.mjs';
 import { pickRivals } from './rivals.mjs';
 import { everyone, dressed } from './packs.mjs';
+import { HYBRID, loadDuel } from './hybrid.mjs';
 import { writeBrief } from './brief.mjs';
 import { wasGuarded } from './guard.mjs';
 import { clean, LIMITS } from './notes.mjs';
@@ -13,7 +14,8 @@ import { remindersFor, historyFor } from './memory.mjs';
 
 export const RACE_ID = /^\d{8}-\d{6}-[a-z0-9-]+$/;
 // Left behind by running things, not written by a rival.
-const LITTER = ['node_modules', '__pycache__', '.pytest_cache'].map((dir) => `:(exclude,glob)**/${dir}/**`);
+// The second form is for a folder that is only a link to one.
+const LITTER = ['node_modules', '__pycache__', '.pytest_cache'].flatMap((dir) => [`:(exclude,glob)**/${dir}/**`, `:(exclude,glob)**/${dir}`]);
 export const SABOTEUR = 'saboteur';
 export const JURORS = ['juror-1', 'juror-2'];
 
@@ -31,10 +33,11 @@ export function raceFolder(root, id) {
 }
 export const loadRace = (root, id) => ({ folder: raceFolder(root, id), ...readJson(path.join(raceFolder(root, id), 'race.json')) });
 
-export function listRaces(root) {
+// The duel of a hybrid is stored like a race, but it belongs to another one.
+export function listRaces(root, { duels = false } = {}) {
   const folder = path.join(root, HOME, 'races');
   if (!fs.existsSync(folder)) return [];
-  return fs.readdirSync(folder).filter((id) => RACE_ID.test(id) && fs.existsSync(path.join(folder, id, 'race.json'))).sort();
+  return fs.readdirSync(folder).filter((id) => RACE_ID.test(id) && fs.existsSync(path.join(folder, id, 'race.json')) && (duels || !readJson(path.join(folder, id, 'race.json')).parent)).sort();
 }
 
 export function appendEvent(folder, event) {
@@ -196,6 +199,15 @@ async function runOriginalTests(entry, race, files, timeoutMs) {
   return run.status;
 }
 
+// Keeps a version the way its rival left it, on its own branch.
+export function commitVersion(root, race, entry) {
+  checkLink(root, entry.tree);
+  git(entry.tree, ['add', '-A', '--', '.', ...LITTER]);
+  if (!runGit(entry.tree, ['diff', '--cached', '--quiet']).ok) {
+    git(entry.tree, [...RACE_IDENTITY, 'commit', '--no-verify', '-q', '-m', `${entry.name}: ${race.task}`.slice(0, 200)]);
+  }
+}
+
 export async function finishRace(root, id, { timeoutMs } = {}) {
   const race = loadRace(root, id);
   if (readResults(race.folder)) return readResults(race.folder);
@@ -213,11 +225,7 @@ export async function finishRace(root, id, { timeoutMs } = {}) {
       rivals.push({ ...result, outcome: 'missing', files: [], added: 0, removed: 0, changedTests: [], tests: { status: 'none' } });
       continue;
     }
-    checkLink(root, entry.tree);
-    git(entry.tree, ['add', '-A', '--', '.', ...LITTER]);
-    if (!runGit(entry.tree, ['diff', '--cached', '--quiet']).ok) {
-      git(entry.tree, [...RACE_IDENTITY, 'commit', '--no-verify', '-q', '-m', `${entry.name}: ${race.task}`.slice(0, 200)]);
-    }
+    commitVersion(root, race, entry);
     const files = changesOf(root, entry, race.base);
     result.files = files.map((f) => f.file);
     result.added = files.reduce((n, f) => n + f.added, 0);
@@ -289,6 +297,8 @@ export function saveMap(root, id, rows) {
 
 export function cleanRace(root, id, { deleteBranches = false } = {}) {
   const race = loadRace(root, id);
+  const duel = loadDuel(root, id);
+  if (duel) cleanRace(root, duel.id, { deleteBranches });
   // A page that is still being served would keep running for nothing.
   for (const page of ['page.json', 'preview.json'].map((name) => path.join(race.folder, name))) {
     if (!fs.existsSync(page)) continue;
@@ -303,8 +313,11 @@ export function cleanRace(root, id, { deleteBranches = false } = {}) {
   removeBench(root, race.folder);
   for (const entry of race.rivals) {
     if (fs.existsSync(entry.tree)) git(root, ['worktree', 'remove', '--force', entry.tree]);
-    if (deleteBranches && runGit(root, ['show-ref', '--verify', '--quiet', `refs/heads/${entry.branch}`]).ok) git(root, ['branch', '-D', entry.branch]);
+    // In a duel, the original's branch belongs to the race it came from.
+    if (deleteBranches && !(race.parent && entry.id !== HYBRID) && runGit(root, ['show-ref', '--verify', '--quiet', `refs/heads/${entry.branch}`]).ok) git(root, ['branch', '-D', entry.branch]);
   }
+  const lent = path.join(race.folder, 'lent');
+  for (const dir of fs.existsSync(lent) ? fs.readdirSync(lent) : []) if (!dir.endsWith('.diff')) runGit(root, ['worktree', 'remove', '--force', path.join(lent, dir)]);
   runGit(root, ['worktree', 'prune']);
   return { id, branchesDeleted: deleteBranches };
 }
@@ -314,11 +327,14 @@ export function chooseVersion(root, id, rivalId) {
   const race = loadRace(root, id);
   const results = readResults(race.folder);
   if (!results) throw new Error('This race has not finished yet.');
-  if (rivalId !== 'none' && results.rivals.find((r) => r.id === rivalId)?.outcome !== 'built') throw new Error(`${rivalId} has no version to choose.`);
+  const duel = rivalId === HYBRID ? loadDuel(root, id) : null;
+  const all = [...results.rivals, ...(duel && readResults(duel.folder)?.rivals.filter((r) => r.id === HYBRID) || [])];
+  if (rivalId !== 'none' && all.find((r) => r.id === rivalId)?.outcome !== 'built') throw new Error(`${rivalId} has no version to choose.`);
   const file = path.join(race.folder, 'verdict.json');
   const verdict = fs.existsSync(file) ? readJson(file) : null;
   const choice = {
     rival: rivalId === 'none' ? null : rivalId,
+    ...(duel && { grewFrom: duel.grewFrom }),
     juryPick: verdict?.recommended?.id ?? null,
     ruledOut: Boolean(verdict?.ruledOut.some((r) => r.id === rivalId)),
     at: new Date().toISOString(),
@@ -332,8 +348,9 @@ export function chooseVersion(root, id, rivalId) {
 // commit to them.
 export function applyVersion(root, id, rivalId) {
   const race = loadRace(root, id);
-  const entry = race.rivals.find((r) => r.id === rivalId);
-  const result = readResults(race.folder)?.rivals.find((r) => r.id === rivalId);
+  const holder = rivalId === HYBRID ? loadDuel(root, id) : race;
+  const entry = holder?.rivals.find((r) => r.id === rivalId);
+  const result = holder && readResults(holder.folder)?.rivals.find((r) => r.id === rivalId);
   if (!entry || result?.outcome !== 'built') throw new Error(`${rivalId} has no version to apply.`);
   const dirty = git(root, ['status', '--porcelain', '-z', '--untracked-files=all', '--', ...result.files]).split('\0').filter(Boolean);
   if (dirty.length) throw new Error(`You have uncommitted changes in files this would touch (${dirty.map((d) => d.slice(3)).join(', ')}). Commit or put them aside first. Nothing was changed.`);

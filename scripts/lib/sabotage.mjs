@@ -10,10 +10,12 @@ import { clean } from './notes.mjs';
 import { tricksOf } from './memory.mjs';
 import { LAB, standing, shuffled, lettered, copyVersions, removeCopies } from './versions.mjs';
 import { writeSaboteurBrief } from './brief.mjs';
+import { oldAttacksFor } from './hybrid.mjs';
 
 export const ATTACK_NAME = /^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/;
 const RUNNERS = { '.mjs': 'node', '.cjs': 'node', '.js': 'node', '.ts': 'node', '.py': 'python3', '.sh': 'bash', '.rb': 'ruby', '.php': 'php' };
 
+export const runnerFor = (ext) => RUNNERS[ext];
 const versionsFile = (folder) => path.join(folder, 'versions.json');
 const sabotageFile = (folder) => path.join(folder, 'sabotage.json');
 export const readVersions = (folder) => (fs.existsSync(versionsFile(folder)) ? readJson(versionsFile(folder)) : null);
@@ -53,8 +55,10 @@ export async function startSabotage(root, id) {
   try {
     const box = await findBox(race.folder);
     const versions = Object.entries(letters).map(([letter, rivalId]) => ({ letter, tree: path.join(home, letter), files: results.rivals.find((r) => r.id === rivalId).files }));
-    const tricks = race.memory === false ? [] : tricksOf(root);
-    const brief = writeSaboteurBrief(race, versions, LAB, tricks);
+    // In a duel the old attacks have been run already, so only new ones count.
+    const tricks = race.memory === false || race.parent ? [] : tricksOf(root);
+    const tried = race.parent ? readSabotage(loadRace(root, race.parent).folder)?.attacks || [] : [];
+    const brief = writeSaboteurBrief(race, versions, LAB, { tricks, tried });
     writeJson(versionsFile(race.folder), { box, letters, skipped, tricks: tricks.map((t) => t.key) });
     appendEvent(race.folder, { type: 'called', who: 'saboteur' });
     return { race: id, brief, lockedBox: box, versions: Object.keys(letters), skipped };
@@ -65,7 +69,7 @@ export async function startSabotage(root, id) {
 }
 
 // Every run starts from the version exactly as its rival left it.
-function freshen(root, tree) {
+export function freshen(root, tree) {
   checkLink(root, tree);
   git(tree, ['reset', '-q', '--hard', 'HEAD']);
   git(tree, ['clean', '-ffdxq', '-e', LAB, '-e', 'node_modules']);
@@ -132,6 +136,7 @@ export async function verifySabotage(root, id) {
   if (versions.box === 'bubblewrap') await Promise.all(all.map(attackVersion));
   else for (const one of all) await attackVersion(one);
 
+  if (race.parent) attacks.push(...oldAttacksFor(root, race));
   const saved = { box: versions.box, skipped: versions.skipped, attacks };
   writeJson(sabotageFile(folder), saved);
   appendEvent(folder, { type: 'sabotage', broke: attacks.filter((a) => Object.values(a.results).some((r) => r.outcome === 'broke')).length });

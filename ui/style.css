@@ -292,3 +292,15 @@ td small, th small { display: block; font-weight: 400; }
 [data-look='transit'] .recollection > .sign, [data-look='ink'] .recollection > .sign { color: #8a5320; }
 
 .whole { white-space: pre-line; }
+
+/* The hybrid: what was grafted on, in the colours of whoever gave it. */
+.node.graft .words { display: grid; gap: 2px; }
+.scion { white-space: nowrap; position: relative; padding-left: 15px; font-weight: 700; }
+.scion::before { content: ''; position: absolute; left: 0; top: .34em; width: 9px; height: 9px; border-radius: 50%; background: var(--from); }
+.left .scion { text-align: right; padding: 0 15px 0 0; }
+.left .scion::before { left: auto; right: 0; }
+.scion small { display: inline; font-weight: 400; }
+.scion.waiting { opacity: .6; }
+.scion.waiting::before, .scion.left-out::before { background: none; box-shadow: inset 0 0 0 2px var(--from); }
+.scion.left-out { text-decoration: line-through; opacity: .7; }
+.mark.break.closed button { background: #58c77a; border-color: #0d2b18; color: #06170c; }

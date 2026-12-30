@@ -50,15 +50,19 @@ const labelOf = (key, title) => KINDS[key] || title;
 // Every attack that was run and judged, oldest first.
 function evidence(root) {
   const found = [];
-  for (const id of listRaces(root)) {
+  for (const id of listRaces(root, { duels: true })) {
     const folder = path.join(root, HOME, 'races', id);
     const [sabotage, verdict] = [readSabotage(folder), readVerdictFile(folder)];
     if (!sabotage || !verdict) continue;
-    const { task, startedAt, rivals } = loadRace(root, id);
-    for (const attack of sabotage.attacks) {
+    const { task, startedAt, rivals, grewFrom } = loadRace(root, id);
+    // A hybrid was built by the rival it grew from, so that's whose lesson it is.
+    const learner = (rival) => (grewFrom ? grewFrom : rival);
+    for (const attack of sabotage.attacks.filter((a) => !a.again)) {
       const thrown = (rival) => verdict.rulings.some((r) => r.attack === attack.name && r.rival === rival && r.ruling === 'dismissed');
-      const by = (outcome) => Object.entries(attack.results).filter(([rival, r]) => r.outcome === outcome && !thrown(rival)).map(([rival]) => rival);
-      found.push({ race: id, task, at: startedAt, key: keyOf(attack.kind, attack.title), title: attack.title, expected: attack.expected, broke: by('broke'), held: by('held'), saw: Object.fromEntries(Object.entries(attack.results).map(([rival, r]) => [rival, r.saw || ''])), names: Object.fromEntries(rivals.map((r) => [r.id, r.name])) });
+      const by = (outcome) => Object.entries(attack.results).filter(([rival, r]) => r.outcome === outcome && !thrown(rival)).map(([rival]) => learner(rival)).filter((r, i, all) => all.indexOf(r) === i);
+      const [broke, all] = [by('broke'), by('held')];
+      const held = all.filter((r) => !broke.includes(r));
+      found.push({ race: id, task, at: startedAt, key: keyOf(attack.kind, attack.title), title: attack.title, expected: attack.expected, broke, held, saw: Object.fromEntries(Object.entries(attack.results).sort(([, a]) => (a.outcome === 'broke' ? 1 : -1)).map(([rival, r]) => [learner(rival), r.saw || ''])), names: Object.fromEntries(rivals.map((r) => [r.id, r.name])) });
     }
   }
   return found;
@@ -161,7 +165,7 @@ export function historyFor(root, rival, others) {
 
 // Lines from recent races, so that a joke isn't told in every one of them.
 export function recentJokes(root, exceptId) {
-  return listRaces(root).filter((id) => id !== exceptId).slice(-5).flatMap((id) => readEvents(path.join(root, HOME, 'races', id)).filter((e) => e.type === 'say').map((e) => e.text));
+  return listRaces(root, { duels: true }).filter((id) => id !== exceptId).slice(-5).flatMap((id) => readEvents(path.join(root, HOME, 'races', id)).filter((e) => e.type === 'say').map((e) => e.text));
 }
 
 export function forget(root, id) {

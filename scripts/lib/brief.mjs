@@ -121,13 +121,27 @@ Use **at most two** of your attacks to try these again, where they fit this task
 `;
 }
 
-export function writeSaboteurBrief(race, versions, lab, tricks = []) {
+// The two versions of a duel share most of their code, and nobody is told why.
+const whose = (race, many) => (race.parent ? 'Here are two versions of a solution to this task. You aren\'t told where they come from.' : `${many} did this task separately. You don't know who wrote which version.`);
+
+function triedSection(tried) {
+  if (!tried.length) return '';
+  return `# Already tried
+
+These have been run on both versions, and the results are known. **Don't repeat them**, not even in other words:
+
+${tried.map((a) => `- \`${a.name}\`: ${a.title}`).join('\n')}
+
+`;
+}
+
+export function writeSaboteurBrief(race, versions, lab, { tricks = [], tried = [] } = {}) {
   const file = path.join(path.dirname(race.rivals[0].brief), 'saboteur.md');
   const list = versions.map((v) => `## Version ${v.letter}\n\nFolder: \`${v.tree}\`\n\nFiles it added or changed:\n\n${v.files.map((f) => `- ${f}`).join('\n')}`).join('\n\n');
   const names = versions.map((v) => v.letter);
   fs.writeFileSync(file, `# Your brief
 
-${names.length} developer${names.length === 1 ? '' : 's'} did this task separately. You don't know who wrote which version.
+${whose(race, `${names.length} developer${names.length === 1 ? '' : 's'}`)}
 
 <task>
 ${race.task}
@@ -135,7 +149,7 @@ ${race.task}
 
 ${list}
 
-${trickSection(tricks)}# Attack scripts
+${trickSection(tricks)}${triedSection(tried)}# Attack scripts
 
 One script per attack **per version**, in that version's \`${lab}\` folder, named after the attack:
 
@@ -218,7 +232,7 @@ ${a.held.length ? `- Held: ${a.held.map((h) => `version ${h.letter}`).join(', ')
 
   fs.writeFileSync(file, `# Your brief
 
-${letters.length} developers did this task separately. You don't know who wrote which version.
+${whose(race, `${letters.length} developers`)}
 
 <task>
 ${race.task}
@@ -249,4 +263,84 @@ NOTES
 The reply lists anything you still have to do.
 `);
   return file;
+}
+
+// For the rival whose version was picked to grow a hybrid from.
+export function writeHybridBrief(race, entry, { character, parts, files }) {
+  const list = parts.map((p) => {
+    const from = p.donor ? `From ${p.donor.name.replace(/^The /, 'the ')}` : 'Asked for by the person running the race';
+    const why = p.kind === 'fix' ? `
+   - The attack that got into your version: "${p.title}"
+   - What should happen: ${p.expected}
+   - What yours did: ${p.saw || 'it broke'}${p.theirs ? `\n   - What theirs did: ${p.theirs}` : ''}` : '';
+    const where = p.donor ? `
+   - Their version: \`${p.donor.lent}\`
+   - Everything they changed: \`${p.donor.changes}\`` : '';
+    return `${p.number}. **${from}:** ${p.text}${why}${where}`;
+  }).join('\n');
+  fs.mkdirSync(path.dirname(entry.brief), { recursive: true });
+  fs.writeFileSync(entry.brief, `${character}
+
+# What happened
+
+The race is over, and your version was picked as the one to build on. The others did a few things better, though, and the person running the race wants those in yours. You add them yourself.
+
+The task was:
+
+<task>
+${race.task}
+</task>
+
+# The parts
+
+${list}
+
+# How to do it
+
+- **Every part goes in.** It isn't up for a vote. You may complain about it in the log.
+- **Write it in your own style.** Read how they solved it, then solve it the way you would. The result should look like one person wrote it.
+- **Bring in the part and nothing else.** Leave their structure, their helpers and their other ideas where they are.
+- **Keep what you have working.** Don't rename or move anything, and don't change how it's called. Checks from the race run against your version again, and they use the names it has now.
+- Add or adjust a test for each part.
+- If a part truly can't go in, because it contradicts another one or breaks something that works, leave it out and say why. That is the only reason to leave one out.
+- No mention of other rivals, of parts or of the race in code, comments or tests.
+
+# Your folder
+
+\`${entry.tree}\`
+
+It holds your version as you left it. Start every shell command with:
+
+\`\`\`bash
+cd "${entry.tree}" &&
+\`\`\`
+
+You can only read the other versions, with Read and Grep, using full paths. These are the files in yours:
+
+\`\`\`
+${fileList(files)}
+\`\`\`
+
+# Tests
+
+${testSection(race)}
+
+# How to log
+
+One JSON object per line, exactly in this shape:
+
+\`\`\`bash
+${logCommand(race, entry.id)} <<'NOTES'
+{"type":"stage","stage":"building"}
+{"type":"part","part":1,"did":"taken","how":"...","file":"path:line"}
+{"type":"say","text":"..."}
+NOTES
+\`\`\`
+
+- \`did\`: \`taken\`, \`adapted\` (you solved it differently from them) or \`left out\`
+- \`how\`: in a sentence, what your version does now, or why the part isn't in
+
+Nothing may come after the closing NOTES line. The reply lists the parts you haven't reported yet.
+`);
+  return entry.brief;
 }

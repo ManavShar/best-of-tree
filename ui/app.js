@@ -44,7 +44,9 @@ let lastCall = 0;
 let openPanel = null;
 const anim = {};
 const seconds = () => performance.now() / 1000;
-const rivalOf = (id) => state.rivals.find((r) => r.id === id);
+// The hybrid is drawn and talked about like a rival, but it never raced.
+const everyone = () => (state.graft ? [...state.rivals, state.graft.rival] : state.rivals);
+const rivalOf = (id) => everyone().find((r) => r.id === id);
 
 // ------------------------------------------------------------ remembering the look
 
@@ -172,11 +174,21 @@ function placeMarks() {
     const entry = mark(`node:${node.key}`, (e) => {
       const color = node.rivals.length === 1 ? rivalOf(node.rivals[0]).color : 'var(--shared)';
       const dead = state.judged && node.rivals.every((id) => rivalOf(id).out);
-      e.node.className = `mark node ${node.kind} ${node.side}${dead ? ' dead' : ''}${e.node.classList.contains('new') ? ' new' : ''}`;
+      e.node.className = `mark node ${node.kind} ${node.side}${dead && node.kind !== 'graft' ? ' dead' : ''}${e.node.classList.contains('new') ? ' new' : ''}`;
       e.node.style.setProperty('--c', color);
       e.node.style.setProperty('--dark', `color-mix(in oklab, ${color} 62%, #10151a)`);
       e.node.style.setProperty('--room', `${node.room}px`);
       e.node.style.setProperty('--push', `${node.push}px`);
+      if (node.kind === 'graft') {
+        const now = JSON.stringify(node.givers);
+        if (e.for === now) return;
+        e.for = now;
+        const name = (g) => (g.id === 'you' ? 'your own idea' : `from ${bare(rivalOf(g.id).name)}`);
+        e.node.replaceChildren(el('button', { type: 'button', 'aria-label': `The hybrid takes in parts: ${list(node.givers.map(name))}. Show the details.`, on: { click: showHybrid } },
+          el('i', { cls: 'dot' }),
+          el('span', { cls: 'words' }, node.givers.map((g) => el('span', { cls: `scion${g.out === g.parts ? ' left-out' : g.in + g.out < g.parts ? ' waiting' : ''}`, vars: { '--from': g.color || 'var(--accent)' } }, name(g), g.parts > 1 && el('small', {}, ` ${g.parts} parts`))))));
+        return;
+      }
       const recalled = (node.decisions || []).some((id) => decisionOf(id)?.memory);
       const key = node.label + node.question + recalled;
       if (e.for === key) return;
@@ -193,7 +205,7 @@ function placeMarks() {
   for (const level of scene.levels) {
     const entry = mark(`level:${level.question}`, (e) => {
       e.node.className = `mark level${e.node.classList.contains('new') ? ' new' : ''}`;
-      e.node.replaceChildren(el('button', { type: 'button', on: { click: () => showSplit(level.row) } }, level.question));
+      e.node.replaceChildren(el('button', { type: 'button', on: { click: () => (level.row.graft ? showHybrid() : showSplit(level.row)) } }, level.question));
     });
     entry.node.style.setProperty('--room', `${level.room}px`);
     place(entry, level.x, scene.up ? level.y : 8);
@@ -219,9 +231,20 @@ function placeMarks() {
       const p = strand.samples[Math.round(b.s * (strand.samples.length - 1))];
       const entry = mark(`break:${strand.id}:${b.name}`, (e) => {
         e.node.className = `mark break ${b.severity} ${strand.side}${e.node.classList.contains('new') ? ' new' : ''}`;
-        e.node.replaceChildren(el('button', { type: 'button', 'aria-label': `The Saboteur got into ${bare(rival.name)}: ${b.title}. Show the details.`, title: b.title, on: { click: () => showAttack(b.name) } }, sign('crack')));
+        e.node.replaceChildren(el('button', { type: 'button', 'aria-label': `The Saboteur got into ${bare(rival.name)}: ${b.title}. Show the details.`, title: b.title, on: { click: () => (rival.graft ? showHybrid() : showAttack(b.name)) } }, sign('crack')));
       });
       const push = b.nth * 27;
+      place(entry, p.x + (scene.up ? (strand.side === 'left' ? push : -push) : push), p.y);
+      fresh.push(entry);
+    }
+    for (const c of strand.closed || []) {
+      const p = strand.samples[Math.round(c.s * (strand.samples.length - 1))];
+      const entry = mark(`closed:${c.name}`, (e) => {
+        e.node.className = `mark break closed ${strand.side}${e.node.classList.contains('new') ? ' new' : ''}`;
+        e.node.replaceChildren(el('button', { type: 'button', 'aria-label': `Closed in the hybrid: ${c.title}. Show the details.`, title: `Closed: ${c.title}`, on: { click: () => showAttack(c.name) } }, sign('check')));
+      });
+      // On the other side of the branch than whatever still gets in.
+      const push = c.nth * 27;
       place(entry, p.x + (scene.up ? (strand.side === 'left' ? push : -push) : push), p.y);
       fresh.push(entry);
     }
@@ -250,7 +273,7 @@ function paintSky() {
 
 function settle(now, dt) {
   const sinceVerdict = now - judgedAt;
-  for (const rival of state.rivals) {
+  for (const rival of everyone()) {
     const a = (anim[rival.id] ||= { leaf: 0, out: 0, pick: 0, settled: 0 });
     const failed = rival.result && !rival.passed;
     const goal = {
@@ -409,6 +432,17 @@ function speak(event) {
 
 // ------------------------------------------------------------ the frame around the picture
 
+// One line on how the hybrid did, below the headline.
+function graftLine() {
+  const { graft } = state;
+  if (!graft.checked) return graft.parts.some((p) => p.did) ? `${graft.parts.filter((p) => p.did).length} of ${graft.parts.length} parts are in.` : 'It starts from its own version, and takes in what others did better.';
+  const weak = graft.old.filter((a) => a.before === 'broke');
+  const worse = graft.old.filter((a) => a.before === 'held' && a.after === 'broke').length;
+  const closed = weak.length ? `${graft.closed.length} of ${weak.length} weak ${weak.length === 1 ? 'spot is' : 'spots are'} closed${worse ? `, but ${worse} old ${worse === 1 ? 'attack gets' : 'attacks get'} in now` : ''}.` : '';
+  const margin = graft.judged && { clear: 'Neither juror thought it was close.', close: 'It was close.', 'only one left': 'The other one was ruled out.' }[graft.verdict.margin];
+  return [closed, margin].filter(Boolean).join(' ');
+}
+
 const put = (node, ...children) => node.replaceChildren(...children.flat(3).filter(Boolean));
 let dressed = '';
 function dress() {
@@ -417,7 +451,10 @@ function dress() {
   const line = nowLine(view, state);
   if ($('now').textContent !== line) $('now').textContent = line;
   const { recommended } = view.verdict || {};
-  const why = !state.judged || state.hush ? '' : state.chosen
+  const duel = state.graft?.judged && state.chosen;
+  const why = !state.judged || state.hush ? '' : state.latest === 'graft' ? graftLine() : duel
+    ? state.graft.rival.judged && !state.graft.rival.pick && !state.graft.rival.lost ? 'The jurors couldn’t agree on the hybrid.' : `In the blind duel, the jury preferred ${state.graft.rival.pick ? 'the hybrid' : 'the original'}.`
+    : state.chosen
     ? recommended ? (recommended.id === state.chosen.rival ? 'The jury recommended it too.' : `The jury recommended ${bare(rivalOf(recommended.id).name)}.`) : ''
     : recommended
     ? { clear: 'Both jurors agreed, and neither thought it was close.', close: view.verdict.jurors.length > 1 ? 'Both jurors picked it, but it was close.' : 'Only one juror gave a verdict.', 'only one left': 'It is the only one left standing.' }[recommended.margin]
@@ -426,7 +463,7 @@ function dress() {
   if (state.judged || state.phase === 'mapped' || mode !== 'live') $('more').textContent = [why, luckLine(), makerLine(), tail].filter(Boolean).join(' ');
   else clock();
 
-  const key = JSON.stringify([state.phase, state.attacks.map((a) => [a.name, a.title]), state.struck, state.judged, state.decided, playing, state.complete, state.says.length, gone, state.hush, state.betting, state.bet, view.record?.of]);
+  const key = JSON.stringify([state.phase, state.attacks.map((a) => [a.name, a.title]), state.struck, state.judged, state.decided, playing, state.complete, state.says.length, gone, state.hush, state.betting, state.bet, view.record?.of, state.graft && [state.graft.checked, state.graft.struck, state.graft.judged]]);
   if (key !== dressed) {
     dressed = key;
     dressTable();
@@ -460,12 +497,15 @@ function makerLine() {
   if (!replay || !maker || !state.judged || state.hush || !state.map) return '';
   const name = (id) => bare(rivalOf(id).name);
   const who = 'Whoever ran this race';
+  // What they kept may give away how the hybrid did.
+  const over = !view.graft || state.graft?.judged || (view.graft.quick && state.graft?.checked);
+  const keeps = !over ? null : maker.kept === 'hybrid' ? 'the hybrid' : maker.kept ? `${name(maker.kept)}’s version` : null;
   if (maker.bet) {
     const too = state.bet?.rival === maker.bet ? ' too' : '';
-    const kept = !maker.chose ? '' : maker.kept === maker.bet ? ', and kept its version' : maker.kept ? `, but kept ${name(maker.kept)}’s version` : ', but kept none of them';
+    const kept = !maker.chose || !over ? '' : maker.kept === maker.bet ? ', and kept its version' : keeps ? `, but kept ${keeps}` : ', but kept none of them';
     return `${who} backed ${name(maker.bet)}${too}${kept}.`;
   }
-  return maker.kept ? `${who} kept ${name(maker.kept)}’s version.` : '';
+  return keeps ? `${who} kept ${keeps}.` : '';
 }
 
 function dressTable() {
@@ -501,7 +541,8 @@ function dressSaboteur() {
   const chips = state.attacks.map((attack) => {
     const hits = state.rivals.filter((r) => r.breaks.some((b) => b.name === attack.name)).length;
     const result = !attack.results ? '' : hits ? `${attack.old ? 'Old trick, got' : 'Got'} into ${hits} of ${Object.keys(attack.results).length}` : attack.learned ? 'Old trick. They’ve learned' : attack.old ? 'Old trick. Nobody fell for it' : 'Nobody fell for it';
-    return el('button', { type: 'button', cls: `chip ${!attack.results ? 'waiting' : hits ? 'hit' : 'held'}`, on: { click: () => showAttack(attack.name) } }, el('b', {}, attack.title), result && el('small', {}, result));
+    const shut = state.graft?.closed.some((a) => a.name === attack.name);
+    return el('button', { type: 'button', cls: `chip ${!attack.results ? 'waiting' : hits ? 'hit' : 'held'}`, on: { click: () => showAttack(attack.name) } }, el('b', {}, attack.title), result && el('small', {}, result, shut && ', closed in the hybrid'));
   });
   put(home, el('h2', {}, sign('saboteur'), 'The Saboteur'), chips.length ? el('div', { cls: 'chips' }, chips) : el('p', { cls: 'busy' }, 'Reading every version'), bubble);
 }
@@ -523,6 +564,7 @@ function dressPlayer() {
   const button = (name, words, run) => el('button', { type: 'button', on: { click: run } }, sign(name), words);
   const over = state.complete && (mode !== 'live' || state.map);
   const shown = [];
+  if (state.graft) shown.push(button('hybrid', 'The hybrid', showHybrid));
   if (state.says.length) shown.push(button('says', `Overheard (${state.says.length})`, showSays));
   const record = myRecord();
   if (record?.bets.length && !state.hush && !state.betting) shown.push(button('acorn', record.streak > 1 ? `Your bets: ${record.streak} in a row` : 'Your bets', showRecord));
@@ -609,6 +651,7 @@ function showAttack(name) {
         const thrown = ruling?.ruling === 'dismissed';
         return el('section', { cls: `card ${result.outcome}`, vars: { '--c': r.color } }, who(r.id), el('p', { cls: 'choice' }, thrown ? 'Got in, but the jury threw it out' : OUTCOME[result.outcome], result.outcome === 'broke' && !thrown ? ` (${ruling?.ruling || a.severity})` : ''), line('What happened', result.saw), ruling && line(ruling.agreed ? 'The jury' : 'The jury, though the jurors disagreed', ruling.why));
       }),
+      state.graft?.checked && state.graft.old.filter((o) => o.name === name).map((o) => el('section', { cls: `card ${o.after}`, vars: { '--c': rivalOf('hybrid').color } }, who('hybrid'), el('p', { cls: 'choice' }, o.before === 'broke' && o.after === 'held' ? 'Closed' : OUTCOME[o.after]), line('What happened', o.saw))),
       a.results && el('p', { cls: 'lede' }, `The race ran each script twice, ${view.sabotage.box ? 'in a locked box with no internet' : 'without a locked box'}.${state.judged && view.verdict.rulings.length ? '' : ' How serious it is, is only the Saboteur’s opinion so far.'}`),
     ];
   });
@@ -626,8 +669,47 @@ function showJuror(seat) {
     juror.ranking.map((id, i) => el('section', { cls: 'card', vars: { '--c': rivalOf(id).color } }, el('p', { cls: 'rank' }, `${i + 1}`), who(id), pointList(juror.points.filter((p) => p.rival === id)))),
   ]);
 }
+const FATE = { taken: 'Taken', adapted: 'Solved in its own way', 'left out': 'Left out' };
+function hybridBody() {
+  const { graft } = state;
+  const original = rivalOf(graft.base);
+  const { rival } = graft;
+  const result = graft.checked && graft.result;
+  const old = (title, test, tone) => {
+    const found = graft.checked ? graft.old.filter(test) : [];
+    return found.length > 0 && [el('p', { cls: `verdict ${tone}` }, title), el('ul', { cls: 'plain' }, found.map((a) => el('li', {}, el('button', { type: 'button', cls: 'link', on: { click: () => showAttack(a.name) } }, a.title), a.saw && el('small', {}, ` ${a.saw}`))))];
+  };
+  const holding = graft.checked ? graft.old.filter((a) => a.before === 'held' && a.after === 'held').length : 0;
+  return [
+    el('p', { cls: 'choice' }, `It grew from ${bare(original.name)}’s version, and ${bare(original.name)} built it.`),
+    rival.out && el('p', { cls: 'verdict out' }, `Ruled out: ${rival.out}.`),
+    graft.judged && el('p', { cls: `verdict${rival.pick ? '' : ' out'}` }, rival.pick ? 'It beat the original in a blind duel.' : rival.lost ? 'It lost the blind duel. The original is still the better one.' : 'The jurors couldn’t agree which of the two is better.'),
+    graft.quick && graft.checked && el('p', { cls: 'verdict out' }, 'A quick hybrid. It has faced the old attacks and the tests, but nobody has judged whether the mix is good code.'),
+    result && el('p', { cls: 'lede' }, `${{ passed: 'Tests pass', failed: 'Tests fail', timeout: 'The tests did not finish', none: 'No tests' }[result.tests]}. Compared with the original: ${result.added} lines added, ${result.removed} removed${result.tokens ? `, for ${result.tokens.toLocaleString('en-US')} new tokens` : ''}.`),
+    el('h3', {}, 'What it took in'),
+    graft.parts.map((p) => el('section', { cls: 'card', vars: { '--c': p.color || 'var(--accent)' } }, p.from ? who(p.from) : el('b', {}, 'Your own idea'), el('p', { cls: 'choice' }, p.text), p.did ? line(FATE[p.did], p.how) : el('p', {}, 'Not in yet.'), p.file && el('p', { cls: 'cite' }, p.file))),
+    graft.checked && graft.old.length > 0 && el('h3', {}, 'The old attacks, run again'),
+    old('Closed', (a) => a.before === 'broke' && a.after === 'held', ''),
+    old('Still gets in', (a) => a.before === 'broke' && a.after === 'broke', 'out'),
+    old('Gets in now, though the original held', (a) => a.before === 'held' && a.after === 'broke', 'out'),
+    old('Could not be checked', (a) => a.after === 'unproven', 'out'),
+    holding > 0 && el('p', {}, `Still holding against ${holding} more.`),
+    graft.struck && graft.attacks.length > 0 && [el('h3', {}, 'The duel: new attacks on both'), graft.attacks.map((a) => el('section', { cls: 'card' }, el('p', { cls: 'choice' }, a.title), line('What should happen', a.expected), ['hybrid', graft.base].map((id) => {
+      const r = a.results[id];
+      const ruling = graft.judged && graft.verdict.rulings.find((x) => x.attack === a.name && x.rival === id);
+      return r && line(id === 'hybrid' ? 'The hybrid' : 'The original', `${OUTCOME[r.outcome]}${ruling ? ` (${ruling.ruling})` : ''}${r.saw ? `: ${r.saw}` : ''}`);
+    })))],
+    graft.judged && graft.verdict.jurors.length > 0 && [el('h3', {}, 'The jurors, who weren’t told which is which'), graft.verdict.jurors.map((j) => el('section', { cls: 'card' }, el('b', {}, `Juror ${j.seat} preferred ${j.ranking[0] === 'hybrid' ? 'the hybrid' : 'the original'}`), el('p', {}, j.why)))],
+    rival.says.length > 0 && [el('h3', {}, 'Overheard while building'), rival.says.map((s) => el('blockquote', { vars: { '--c': original.color } }, s.text, el('cite', {}, original.name)))],
+    result?.branch && el('p', { cls: 'cite' }, `Branch: ${result.branch}`),
+  ];
+}
+function showHybrid() {
+  open('The Hybrid', 'hybrid', rivalOf('hybrid').color, hybridBody);
+}
 const ORIGINALS = { passed: 'It edited existing tests. The original versions still pass.', failed: 'It edited existing tests, and the original versions fail on its code.', timeout: 'It edited existing tests. The originals did not finish.', none: '' };
 function showRival(id) {
+  if (id === 'hybrid') return showHybrid();
   open(rivalOf(id).name, id, rivalOf(id).color, () => {
     const r = rivalOf(id);
     const { result } = r;
@@ -649,7 +731,7 @@ function showRival(id) {
     ];
   });
 }
-const speaker = (s) => (s.juror ? 'A juror' : s.rival === 'saboteur' ? 'The Saboteur' : rivalOf(s.rival)?.name || '');
+const speaker = (s) => (s.juror ? 'A juror' : s.rival === 'saboteur' ? 'The Saboteur' : s.rival === 'hybrid' ? `${rivalOf(state.graft.base).name}, building the hybrid` : rivalOf(s.rival)?.name || '');
 function lettersLine() {
   const letters = Object.entries(view.sabotage?.letters || {}).filter(([, id]) => rivalOf(id));
   return state.struck && letters.length > 0 && el('p', { cls: 'lede' }, `To the Saboteur, ${list(letters.map(([letter, id]) => `${letter} was ${bare(rivalOf(id).name)}`))}.`);
@@ -701,7 +783,8 @@ function tell() {
       }))))))],
     !rows.length && [el('h2', {}, 'Decisions so far'), state.rivals.map((r) => [el('h3', {}, r.name), r.decisions.length ? el('ul', {}, r.decisions.map((d) => el('li', {}, `${d.question} ${d.choice}`))) : el('p', {}, 'None logged yet.')])],
     state.attacks.length > 0 && [el('h2', {}, 'The Saboteur’s attacks'), el('ul', {}, state.attacks.map((a) => el('li', {}, el('button', { type: 'button', cls: 'link', on: { click: () => showAttack(a.name) } }, a.title), ': ', !a.results ? 'being tried' : list(state.rivals.filter((r) => a.results[r.id]).map((r) => `${bare(r.name)} ${r.breaks.some((b) => b.name === a.name) ? 'was broken' : a.results[r.id].outcome === 'unproven' ? 'not proven' : 'held'}`)))))],
-    state.judged && view.verdict.jurors.length > 0 && [el('h2', {}, 'The jury'), el('p', {}, nowLine(view, { ...state, chosen: null })), view.verdict.jurors.map((j) => [el('h3', {}, `Juror ${j.seat}: ${list(j.ranking.map((id) => rivalOf(id).name))}`), el('p', {}, `“${j.why}”`)])],
+    state.judged && view.verdict.jurors.length > 0 && [el('h2', {}, 'The jury'), el('p', {}, nowLine(view, { ...state, chosen: null, latest: null })), view.verdict.jurors.map((j) => [el('h3', {}, `Juror ${j.seat}: ${list(j.ranking.map((id) => rivalOf(id).name))}`), el('p', {}, `“${j.why}”`)])],
+    state.graft && [el('h2', {}, 'The hybrid'), hybridBody()],
     state.bet && [el('h2', {}, 'Your bet'), el('p', {}, `${rivalOf(state.bet.rival).name}${state.bet.why ? `, because: ${view.reasons[state.bet.why]}` : ''}. ${state.bet.outcome && !state.hush ? `${RESULTS[state.bet.outcome]}.` : ''}`)],
     state.says.length > 0 && [el('h2', {}, 'Overheard'), state.says.map((s) => el('blockquote', {}, s.text, el('cite', {}, speaker(s)))), lettersLine()]);
 }

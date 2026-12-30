@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import { parseArgs } from 'node:util';
 import { projectRoot } from './lib/project.mjs';
+import { partsOf, startHybrid, recheck, mustBeChecked } from './lib/hybrid.mjs';
 import { listEveryone, look, add, approve, remove } from './lib/packs.mjs';
 import { startRace, finishRace, decisionsOf, loadRace, saveMap, parseMap, chooseVersion, applyVersion, cleanRace, listRaces, measuredCost } from './lib/race.mjs';
 import { logNotes, parseNotes } from './lib/notes.mjs';
@@ -46,6 +47,9 @@ const HELP = `Best of Tree
                                          split | question | rival#1 choice !attack | rival#2 choice
   report <race>                          Show the result
   list                                   Show past races
+  parts <race> [version]                 Show what other versions did better than one
+  hybrid <race> <version> [--quick]      Grow a hybrid, with one part per line on stdin
+  recheck <race>                         Run the tests and old attacks on a hybrid
   rivals                                 Show everyone who can race here
   look <file|folder|link|rival|->        Show rivals before adding them (- reads one from stdin)
   add <file|folder|link|-> <print>       Add what you looked at
@@ -79,6 +83,7 @@ const { values, positionals } = parseArgs({
     as: { type: 'string' },
     project: { type: 'boolean' },
     'no-memory': { type: 'boolean' },
+    quick: { type: 'boolean' },
     help: { type: 'boolean', short: 'h' },
   },
 });
@@ -138,7 +143,9 @@ const commands = {
     show(await verifySabotage(root, race));
   },
   async finish() {
-    const results = await finishRace(projectRoot(process.cwd()), race, { timeoutMs });
+    const root = projectRoot(process.cwd());
+    mustBeChecked(root, race);
+    const results = await finishRace(root, race, { timeoutMs });
     show({ ...results, rivals: results.rivals.map(({ tests, ...r }) => ({ ...r, tests: { ...tests, tail: tests.status === 'passed' ? undefined : tests.tail?.slice(-1500) } })) });
   },
   decisions: () => show(decisionsOf(loadRace(projectRoot(process.cwd()), race).folder)),
@@ -151,6 +158,9 @@ const commands = {
   watch: async () => show(await watchRace(projectRoot(process.cwd()), race, { open: !values['no-open'] })),
   replay: async () => show(await previewReplay(projectRoot(process.cwd()), race, { hide: values.hide ? stdin().split('\n') : [], open: !values['no-open'] })),
   demo: async () => show(await watchDemo({ open: !values['no-open'] })),
+  parts: () => show(partsOf(projectRoot(process.cwd()), race, rival)),
+  hybrid: () => show(startHybrid(projectRoot(process.cwd()), race, rival, { parts: stdin(), quick: values.quick })),
+  recheck: async () => show(await recheck(projectRoot(process.cwd()), race, { timeoutMs })),
   rivals: () => show(listEveryone(projectRoot(process.cwd()))),
   look: () => show(look(projectRoot(process.cwd()), race || '', { stdin, as: values.as })),
   add: () => show(add(projectRoot(process.cwd()), race || '', { stdin, as: values.as, print: rival, only: values.only, project: values.project })),

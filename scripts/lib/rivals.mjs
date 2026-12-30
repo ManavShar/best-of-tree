@@ -42,7 +42,7 @@ export function loadRivals(dir = BUILT_IN) {
 export const slugOf = (name) => String(name).normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/^the\s+/, '').replace(/['’]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 
 // Words that mean something else in a command, a folder or on the page.
-const RESERVED = /^(?:saboteur|juror.*|jury|user|you|me|all|none|nobody|everybody|everything|everyone|race|baseline|pick|check|close|again|skip|pause|play|says|crack|acorn|rings|judge|claude)$/;
+const RESERVED = /^(?:saboteur|juror.*|hybrid|graft|duel|jury|user|you|me|all|none|nobody|everybody|everything|everyone|race|baseline|pick|check|close|again|skip|pause|play|says|crack|acorn|rings|judge|claude)$/;
 const DETAILS = ['name', 'belief', 'shines', 'clashes', 'color', 'sign'];
 const PARTS = { 'How you decide': 2, 'What you refuse to do': 1, 'How you talk': 1 };
 const LIMITS = { name: 24, belief: 90, shines: 140, clashes: 120 };

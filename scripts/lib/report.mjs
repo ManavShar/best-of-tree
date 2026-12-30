@@ -1,6 +1,7 @@
 import { loadRace, readEvents, readResults, readMap, readUsage, decisionsOf, SABOTEUR, JURORS } from './race.mjs';
 import { readSabotage, readVersions } from './sabotage.mjs';
 import { learnedFrom } from './view.mjs';
+import { loadDuel, partNotes, readOld } from './hybrid.mjs';
 import { readVerdictFile } from './jury.mjs';
 import { settled, REASONS } from './bets.mjs';
 
@@ -160,6 +161,36 @@ function jurySection(race, verdict, folder, attacked) {
   return out;
 }
 
+function hybridSection(race, duel) {
+  const out = ['THE HYBRID', '', `Grew from ${nameIn(race, duel.grewFrom).replace(/^The /, 'the ')}'s version.`, ''];
+  const notes = partNotes(duel.folder);
+  for (const part of duel.parts) {
+    const note = notes.filter((n) => n.part === part.number).at(-1);
+    out.push(`  ${part.number}. ${part.text}${part.from ? ` (from ${nameIn(race, part.from).replace(/^The /, 'the ')})` : ''}`, `     ${note ? `${note.did[0].toUpperCase()}${note.did.slice(1)}: ${note.how}${note.file ? ` [${note.file}]` : ''}` : 'Nobody said what became of this.'}`);
+  }
+  out.push('');
+  const old = readOld(duel.folder);
+  if (!old) return [...out, 'It has not been checked yet.', ''];
+  const list = (title, test) => {
+    const found = old.attacks.filter(test);
+    if (found.length) out.push(title, ...found.map((a) => `  - ${a.title}${a.saw ? ` (${a.saw})` : ''}`));
+  };
+  if (old.attacks.length) out.push('The attacks from the race, run against it again:');
+  list('Weak spots that are closed:', (a) => a.before === 'broke' && a.after === 'held');
+  list('STILL OPEN:', (a) => a.before === 'broke' && a.after === 'broke');
+  list('NEWLY BROKEN, the original held:', (a) => a.before === 'held' && a.after === 'broke');
+  list('Could not be checked:', (a) => a.after === 'unproven');
+  const fine = old.attacks.filter((a) => a.before === 'held' && a.after === 'held').length;
+  if (fine) out.push(`Still holding: ${fine}.`);
+  out.push('', `Tests: ${{ passed: 'pass', failed: 'FAIL', timeout: 'did not finish', none: 'none' }[old.tests]}. Compared with the original: ${plural(old.grown.files, 'file')}, +${old.grown.added} -${old.grown.removed} lines.`, '');
+  const sabotage = readSabotage(duel.folder);
+  const verdict = readVerdictFile(duel.folder);
+  if (duel.quick) out.push('This was a quick hybrid: no new attacks and no jury, so nobody has judged whether the mix is good code.', '');
+  if (sabotage) out.push('THE DUEL: THE HYBRID AGAINST THE ORIGINAL', '', ...sabotageSection(duel, { ...sabotage, attacks: sabotage.attacks.filter((a) => !a.again) }, verdict, duel.folder));
+  if (verdict) out.push(...jurySection(duel, verdict, duel.folder, Boolean(sabotage)));
+  return out;
+}
+
 export function report(root, id) {
   const race = loadRace(root, id);
   const results = readResults(race.folder);
@@ -209,6 +240,9 @@ export function report(root, id) {
       return `  - ${r.question} ${Object.values(r.cells)[0].label}${silent.length ? ` (not logged by ${silent.join(', ')})` : ''}`;
     }), '');
   }
+
+  const duel = loadDuel(root, id);
+  if (duel) out.push(...hybridSection(race, duel));
 
   const recalled = decisionsOf(race.folder).filter((d) => d.memory);
   if (recalled.length) {
