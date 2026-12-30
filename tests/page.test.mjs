@@ -68,7 +68,7 @@ test('hostile text can never become part of the page’s code', async (t) => {
   assert.deepEqual(data.view, JSON.parse(JSON.stringify(view).replace(/\u2028/g, ' ')));
   assert.match(csp, /default-src 'none'.*connect-src 'none'/);
   assert.doesNotMatch(csp, /unsafe/);
-  assert.doesNotMatch(html.replace(/http:\/\/www\.w3\.org\/2000\/svg/g, '').replace(/"view":[\s\S]*?<\/script>/, ''), /https?:\/\/(?!127)/, 'nothing comes from the internet');
+  assert.doesNotMatch(html.replace(/http:\/\/www\.w3\.org\/2000\/svg/g, '').replace("href: 'https://github.com/ManavShar/best-of-tree'", '').replace(/"view":[\s\S]*?<\/script>/, ''), /https?:\/\/(?!127)/, 'nothing comes from the internet');
 });
 
 test('only this computer, with the secret address, can read the page', async (t) => {

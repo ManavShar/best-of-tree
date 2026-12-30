@@ -95,7 +95,7 @@ const endsWithHeredoc = (lines, word) => lines.length > 2 && lines.indexOf(word)
 // a version to the user's own files.
 const RACE = String.raw`\d{8}-\d{6}-[a-z0-9-]+`;
 const LIMIT = String.raw`(?: --timeout \d{1,5})?`;
-const PLAIN = new RegExp(`^(?:cast|list|(?:finish|decisions|report|sabotage|verify|jury|verdict|bets) ${RACE}${LIMIT}|record|bet ${RACE} [a-z-]+(?: --why [a-z]+)?|(?:watch ${RACE}|demo)(?: --no-open)?|choose ${RACE} [a-z-]+)$`);
+const PLAIN = new RegExp(`^(?:cast|list|(?:finish|decisions|report|sabotage|verify|jury|verdict|bets) ${RACE}${LIMIT}|record|bet ${RACE} [a-z-]+(?: --why [a-z]+)?|(?:(?:watch|replay) ${RACE}|demo)(?: --no-open)?|choose ${RACE} [a-z-]+)$`);
 export function isRaceCommand(command) {
   const lines = String(command).trim().split('\n');
   const prefix = `node "${CLI}" `;
@@ -103,6 +103,7 @@ export function isRaceCommand(command) {
   const step = lines[0].slice(prefix.length).trim();
   if (lines.length === 1) return PLAIN.test(step);
   if (new RegExp(`^map ${RACE} <<'ROWS'$`).test(step)) return endsWithHeredoc(lines, 'ROWS');
+  if (new RegExp(`^replay ${RACE} --hide <<'WORDS'$`).test(step)) return endsWithHeredoc(lines, 'WORDS');
   if (new RegExp(`^start --rivals [a-z,-]+${LIMIT} <<'TASK'$`).test(step)) return endsWithHeredoc(lines, 'TASK');
   return false;
 }

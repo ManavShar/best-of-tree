@@ -1,6 +1,6 @@
 {
   "name": "best-of-tree",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Give Claude Code one task. Rival developers with different beliefs each build it, and you see where their decisions split and what each one led to.",
   "author": {
     "name": "Best of Tree contributors"

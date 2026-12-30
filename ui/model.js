@@ -78,6 +78,21 @@ export function stateAt(view, count) {
   };
 }
 
+// A few words on how a rival is doing, and what kind of news that is.
+export function statusOf(rival, state) {
+  if (rival.chosen) return ['Your choice', 'pick'];
+  if (rival.out) return ['Ruled out', 'out'];
+  if (state.hush && (rival.pick || rival.favourite)) return ['Still standing', 'alive'];
+  if (rival.pick) return ['The jury’s pick', 'pick'];
+  if (rival.favourite) return ['One juror’s pick', 'pick'];
+  if (rival.result) {
+    if (rival.result.outcome !== 'built') return ['Built nothing', 'out'];
+    if (rival.passed) return [rival.result.tests === 'none' ? 'Finished' : 'Tests pass', 'alive'];
+    return ['Tests fail', 'out'];
+  }
+  return { waiting: ['Reading the project', ''], planning: ['Planning', ''], building: ['Building', ''], testing: ['Testing', ''], done: ['Done', ''], stuck: ['Stuck', 'out'] }[rival.stage] || ['', ''];
+}
+
 // One honest sentence about what is going on right now.
 export function nowLine(view, state) {
   if (state.hush) {
@@ -344,6 +359,8 @@ export function layout(state, { width, height, up, rope = 5, lines = 'curve' }) 
     const gaps = others.map((x) => (node.side === 'left' ? node.x - x : x - node.x)).filter((d) => d > 74);
     const edge = node.side === 'left' ? node.x : W - node.x;
     node.room = Math.max(96, Math.min(label, edge - 30, ...gaps.map((d) => d - 36)));
+    // Beside the trunk there is room to spare.
+    if (node.kind === 'shared') node.room = Math.max(node.room, 214);
   }
   // The question goes into the widest space its answers leave free.
   if (up) {

@@ -8,7 +8,7 @@ Best of Tree is a [Claude Code](https://code.claude.com) plugin that shows you. 
 
 ![A race on the live page. Attacks strike from below, one tree branch loses its leaves, another blossoms, and the branches rearrange around the decisions that split them.](docs/reveal.webp)
 
-> **Early days.** Races, the live page, decision maps, the Saboteur, the Jury and betting work today. Hybrids and shareable replays are [next](#whats-next).
+> **Early days.** Races, the live page, decision maps, the Saboteur, the Jury, betting and shareable replays work today. Hybrids and rivals who remember are [next](#whats-next).
 
 ## A real race
 
@@ -152,6 +152,26 @@ That knowledge is the point. After a few races you'll see which of your reasons 
 
 Your record stays in your project, on your computer. To stop being asked, turn off "Offer a bet" in `/config`, or add "no bet" to a race.
 
+## Share a race
+
+```
+/bestoftree share last race
+```
+
+This makes a **replay**: one file that opens in any browser, with nothing to install. Whoever opens it watches the race, bets on the jury's pick, and sees the reveal. Then they find out how they did against you.
+
+You see a private preview first, with a checklist of what was taken out and what you should look at. From there you can also save a **poster**, with or without the result.
+
+![A poster of a finished race, with one branch in blossom](docs/poster.webp)
+
+**What's left out:** your code, file names, folders, branch names, dates, your other bets, your name and email from git, and anything that looks like a password or key. The finished file is searched again, and it isn't made if any of that is still in it.
+
+**What you need to check yourself:** no filter knows that "Ana" is a customer or that a project is still a secret. The preview lists words like these with their sentences. Tell Claude which ones to black out.
+
+**One warning:** a race describes how each version can be broken. If the version you kept has a weakness, the preview tells you so. Fix it before you share.
+
+Nothing is uploaded. To share a replay, send the file, or put it on a web page of your own (GitHub Pages works). It's an HTML file, so only open replays from people you trust.
+
 ## What it costs
 
 A race uses your normal Claude Code plan or API key. Each rival does the whole task, and the Saboteur and both jurors have to read every version. With three rivals, compared with doing the task once:
@@ -189,8 +209,8 @@ Tested on Linux and macOS. Windows is untested.
 - [x] **The Jury**, which judges without knowing who wrote what. You make the final call
 - [x] **The live page**, in four looks
 - [x] **Bets** on the jury's pick, and a record of your judgement
+- [x] **Replays and posters** you can share, with your code left out
 - [ ] A hybrid that combines the best parts, tested like any other version
-- [ ] Replays you can share, with your code left out
 - [ ] Rivals who remember, and rival packs you can add
 
 ## Similar projects

@@ -283,8 +283,8 @@ export function saveMap(root, id, rows) {
 export function cleanRace(root, id, { deleteBranches = false } = {}) {
   const race = loadRace(root, id);
   // A page that is still being served would keep running for nothing.
-  const page = path.join(race.folder, 'page.json');
-  if (fs.existsSync(page)) {
+  for (const page of ['page.json', 'preview.json'].map((name) => path.join(race.folder, name))) {
+    if (!fs.existsSync(page)) continue;
     try {
       process.kill(readJson(page).pid);
     } catch {

@@ -3,9 +3,12 @@
 ## ECC
 
 `scripts/lib/git.mjs` adapts the hermetic git environment and runner from
-[ECC](https://github.com/affaan-m/ECC) (`scripts/lib/worktree-lifecycle/git.js`), and
+[ECC](https://github.com/affaan-m/ECC) (`scripts/lib/worktree-lifecycle/git.js`),
 `scripts/lib/page.mjs` adapts its check that a local page is only read from the
-same computer (`scripts/lib/loopback-guard.js`). Both are used under the MIT
+same computer (`scripts/lib/loopback-guard.js`), and
+`scripts/lib/share.mjs` adapts several patterns for finding secrets
+(`scripts/hooks/pre-bash-commit-quality.js` and
+`scripts/lib/mcp-inventory/canonical-mcp.js`). All are used under the MIT
 License:
 
 ```

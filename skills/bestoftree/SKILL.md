@@ -1,7 +1,7 @@
 ---
 name: bestoftree
 description: Race three or more rival developers with different beliefs on one coding task, each in a separate copy of the project, optionally let a saboteur try to break every version, have a blind jury recommend one, and show where their decisions split and what each one led to. Use only when the user asks for a Best of Tree race or types /bestoftree.
-argument-hint: '"<task>" [with minimalist, paranoid, gambler] [with|no saboteur] [no bet] | demo | last race | my bets'
+argument-hint: '"<task>" [with minimalist, paranoid, gambler] [with|no saboteur] [no bet] | demo | last race | my bets | share last race'
 disable-model-invocation: true
 ---
 
@@ -18,6 +18,7 @@ In every command below, `BOT` stands for `node "${CLAUDE_PLUGIN_ROOT}/scripts/be
 - **`demo`**: run `BOT demo`, say in a sentence that it plays a real recorded race in about a minute, and stop.
 - **An earlier race** ("the last race", "show me the login race"): run `BOT list`, pick the match, run `BOT watch <race>`, and stop. If the page can't open here, run `BOT report <race>` instead.
 
+- **`share`**, for this race or an earlier one (`share last race`): follow [Making a replay](#making-a-replay), and stop.
 - **`my bets`**: run `BOT record` and sum it up in a few plain sentences: how many they called, the current streak, and which reasons they can trust. Under five bets, say it's too early to tell. Then stop.
 
 After `demo` or `watch`, look at `opened` and `note` in the answer. If `opened` is false because no browser could be opened, don't promise the user that the link works.
@@ -171,3 +172,26 @@ This puts the changes in their files and commits nothing, so they can review the
 Afterwards, offer to clear up with `BOT clean <race>`. Every version stays on its own branch. Only use `--delete-branches` if they ask for the branches to go too.
 
 If you can't ask questions in this session, stop after the report and tell them how to choose.
+
+When everything is done, you may add one short line: they can say "share" to make a replay for other people. Mention it once, and never make one unasked.
+
+## Making a replay
+
+A replay is a single file that anyone can open. They watch the race, bet, and see the reveal. **You only make it and show a preview. Never upload, post or send it anywhere**, even if a tool for that is available, unless the user asks for exactly that after seeing the preview.
+
+Run `BOT replay <race>`. To black out words, give the full list each time, one per line:
+
+```bash
+BOT replay <race> --hide <<'WORDS'
+Acme
+Project Falcon
+WORDS
+```
+
+Then tell the user, briefly and in this order:
+
+1. **If `weaknesses.titles` isn't empty, start with that.** The replay shows strangers how to break the version they kept (or, if `kept` is false, the one the jury picked). Name the weaknesses. Say plainly: if that code is in use, fix it first or don't share.
+2. **What to check.** Read the `check` list yourself and point out only what looks private: people, customers, companies, internal addresses, unannounced products. Quote the sentence. Function names are usually harmless, so mention them in one go. If nothing stands out, say that you didn't notice anything, and that they should still look, because you can't know what is private to them.
+3. **Where it is.** If the preview opened, they can save the replay and a poster from there. If it couldn't open here, give them the path in `file`. Posters can only be made in the preview.
+
+Never call a replay safe or anonymous. If the command refuses because something private was still in it, tell them what kind of thing it was, and offer to black out the words around it.

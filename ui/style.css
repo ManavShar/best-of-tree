@@ -242,3 +242,42 @@ td small, th small { display: block; font-weight: 400; }
 [data-look='ink'] :is(.stake, .reason) { border-radius: 2px; border-color: var(--ink); border-width: 1px; }
 [data-look='ink'] .acorn { border: 1.4px solid var(--ink); }
 @media (max-width: 900px) { #table { grid-column: 1; } .stake { flex: 1 1 240px; } }
+
+/* A replay opens with a word of explanation. */
+#brand a { color: inherit; }
+#intro { position: fixed; z-index: 6; left: 50%; top: 54%; transform: translate(-50%, -50%); width: min(640px, calc(100vw - 32px)); max-height: calc(100vh - 40px); overflow-y: auto; padding: 24px 30px 28px; border: 1px solid var(--edge); border-radius: 20px; background: var(--panel); box-shadow: 0 20px 70px rgba(0, 0, 0, .45); }
+#intro .choice { margin-top: 0; font-size: 21px; }
+.cast { list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px 20px; margin: 18px 0 24px; padding: 0; }
+.cast li { display: flex; align-items: center; gap: 11px; line-height: 1.2; }
+.cast b { display: block; font: 400 18px/1.2 var(--title); }
+#watch, .saves > a, .saves > button { display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-height: 48px; padding: 9px 24px; border-radius: 999px; background: var(--ink); color: var(--bg); font-weight: 700; text-decoration: none; }
+#watch:hover, .saves > :is(a, button):hover { opacity: .88; }
+
+/* The preview keeps its checklist beside the replay. */
+#review { display: none; }
+[data-review] body { grid-template-columns: minmax(0, 1fr) 390px; }
+[data-review] #review { display: block; grid-column: 2; grid-row: 1 / 4; overflow-y: auto; padding: 22px 24px 36px; background: var(--panel); border-inline-start: 1px solid var(--edge); }
+[data-review] :is(#top, #stage, #story, #dock) { grid-column: 1; }
+[data-review] #intro { left: calc(50% - 195px); width: min(600px, calc(100vw - 430px)); }
+[data-review] #top { flex-direction: column; gap: 8px; }
+[data-review] #tools { max-width: 100%; justify-content: flex-start; }
+#review h2 { margin: 0 0 8px; font: 400 25px/1.15 var(--title); }
+#review h3 { display: flex; align-items: center; gap: 8px; margin: 22px 0 6px; font: 400 19px/1.2 var(--title); }
+#review p { margin: 6px 0; }
+#review ul { margin: 8px 0; padding-left: 20px; }
+.warning { margin: 16px 0; padding: 14px 18px; border: 2px solid var(--danger); border-radius: 14px; }
+#review .warning h3 { margin-top: 0; color: var(--danger); }
+#review .checks { list-style: none; padding: 0; }
+.checks li { border-bottom: 1px solid var(--edge); }
+.checks summary { padding: 7px 0; cursor: pointer; }
+.checks summary small { margin-left: 8px; }
+.checks p { padding: 0 0 9px 17px; color: var(--soft); }
+.saves { display: grid; gap: 10px; margin-top: 24px; }
+.saves > button { background: none; color: var(--ink); border: 1.5px solid var(--ink); }
+[data-look='transit'] :is(#intro, #watch, .warning), [data-look='transit'] .saves > * { border-radius: 8px; }
+[data-look='ink'] :is(#intro, #watch, .warning), [data-look='ink'] .saves > * { border-radius: 2px; }
+@media (max-width: 900px) {
+  [data-review] body { grid-template: auto minmax(300px, 1fr) auto auto / minmax(0, 1fr); overflow-y: auto; }
+  [data-review] #review { grid-column: 1; grid-row: auto; border: 0; }
+  [data-review] #intro { left: 50%; width: calc(100vw - 32px); }
+}

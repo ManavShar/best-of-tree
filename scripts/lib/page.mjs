@@ -9,14 +9,16 @@ import { fileURLToPath } from 'node:url';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const UI = path.join(HERE, '..', '..', 'ui');
 const DEMO = path.join(HERE, '..', '..', 'demo', 'race.json');
-const SCRIPTS = ['model.js', 'symbols.js', 'looks.js', 'app.js'];
+const SCRIPTS = ['model.js', 'symbols.js', 'looks.js', 'poster.js', 'app.js'];
 
 const read = (name) => fs.readFileSync(path.join(UI, name), 'utf8');
 export const readDemo = () => JSON.parse(fs.readFileSync(DEMO, 'utf8'));
 
 // One file with everything in it. The scripts are plain modules, joined by
-// dropping the lines that connect them, so there is no build step.
-export function renderPage(view, { mode }) {
+// dropping the lines that connect them, so there is no build step. The modes are
+// live, saved (your own finished race), replay (for anyone) and preview (a replay
+// with a checklist beside it).
+export function renderPage(view, { mode, review }) {
   const nonce = crypto.randomBytes(16).toString('base64');
   const script = SCRIPTS.map((name) => read(name).replace(/^import [^;]*;\n/gm, '').replace(/^export /gm, '')).join('\n');
   const fonts = read('fonts.css').replace(/url\(fonts\/([\w-]+\.woff2)\)/g, (_, file) => `url(data:font/woff2;base64,${fs.readFileSync(path.join(UI, 'fonts', file)).toString('base64')})`);
@@ -27,7 +29,7 @@ export function renderPage(view, { mode }) {
     STYLE: `${fonts}\n${read('style.css')}`,
     SCRIPT: script,
     // "<" could end the script block early, so it never appears in the data.
-    DATA: JSON.stringify({ mode, view }).replace(/</g, '\\u003c').replace(/\u2028|\u2029/g, ' '),
+    DATA: JSON.stringify({ mode, view, review }).replace(/</g, '\\u003c').replace(/\u2028|\u2029/g, ' '),
   };
   const html = read('page.html').replace(/\{\{([A-Z]+)\}\}/g, (all, key) => parts[key] ?? all);
   return { html, csp: parts.CSP };
@@ -46,7 +48,8 @@ export function isLocal(req, port) {
 
 const MINUTE = 60_000;
 
-// `source` returns { view, over }. The server ends by itself once nobody asks.
+// `source` returns { view, over }, and for a preview also { review, replay }. The
+// server ends by itself once nobody asks.
 export async function servePage(source, { mode = 'live', idleMs = 60 * MINUTE, overMs = 5 * MINUTE, onEnd = () => {} } = {}) {
   const token = crypto.randomBytes(18).toString('base64url');
   let seen = Date.now();
@@ -60,13 +63,14 @@ export async function servePage(source, { mode = 'live', idleMs = 60 * MINUTE, o
     if (!isLocal(req, port)) return send(403, 'text/plain', 'Not from here.');
     if (!['GET', 'HEAD'].includes(req.method)) return send(405, 'text/plain', 'This page only shows things.');
     const { pathname } = new URL(req.url, 'http://localhost');
-    if (![`/${token}/`, `/${token}/state`].includes(pathname)) return send(404, 'text/plain', 'Nothing here.');
+    if (![`/${token}/`, `/${token}/state`, `/${token}/replay`].includes(pathname)) return send(404, 'text/plain', 'Nothing here.');
     seen = Date.now();
     try {
       const now = source();
       over = now.over;
       if (pathname.endsWith('/state')) return send(200, 'application/json', JSON.stringify(now.view));
-      const { html, csp } = renderPage(now.view, { mode });
+      if (pathname.endsWith('/replay')) return now.replay ? send(200, 'text/html', now.replay, { 'content-disposition': 'attachment' }) : send(404, 'text/plain', 'Nothing here.');
+      const { html, csp } = renderPage(now.view, { mode, review: now.review });
       return send(200, 'text/html', html, { 'content-security-policy': `${csp}; frame-ancestors 'none'` });
     } catch {
       return send(500, 'text/plain', 'The race could not be read.');

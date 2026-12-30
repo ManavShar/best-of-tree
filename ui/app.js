@@ -1,6 +1,7 @@
-import { stateAt, nowLine, pace, layout, ease, mixSamples, bare, list } from './model.js';
+import { stateAt, nowLine, pace, layout, ease, mixSamples, bare, list, statusOf } from './model.js';
 import { sign } from './symbols.js';
 import { LOOKS, drawStrike } from './looks.js';
+import { drawPoster } from './poster.js';
 
 const $ = (id) => document.getElementById(id);
 const still = matchMedia('(prefers-reduced-motion: reduce)');
@@ -19,15 +20,17 @@ function el(tag, props = {}, ...children) {
   return node;
 }
 
-const { mode, view: loaded } = JSON.parse($('data').textContent);
+const { mode, view: loaded, review } = JSON.parse($('data').textContent);
+// Somebody else's race, watched from the start, with a bet of your own.
+const replay = mode === 'replay' || mode === 'preview';
 let view = loaded;
-let count = mode === 'demo' ? 1 : view.events.length;
+let count = replay ? 1 : view.events.length;
 let state = stateAt(view, count);
 let look = 'tree';
 let scene = null;
 let before = null;
 let moved = { at: -1e9, for: 1 };
-let playing = mode === 'demo';
+let playing = false;
 let nextAt = performance.now() + 1600;
 let waits = pace(view);
 let gone = false;
@@ -68,6 +71,7 @@ function setLook(name, keep = true) {
   if (keep) keepLook(look);
   arrange(0);
   paintSky();
+  if (review) showReview();
 }
 
 // ------------------------------------------------------------ arranging
@@ -195,7 +199,7 @@ function placeMarks() {
   for (const strand of scene.strands) {
     const rival = rivalOf(strand.id);
     const tag = mark(`tip:${strand.id}`, (e) => {
-      const [words, kind] = statusOf(rival);
+      const [words, kind] = statusOf(rival, state);
       e.node.className = `mark tip ${kind}${scene.tight ? ' tight' : ''}${e.node.classList.contains('new') ? ' new' : ''}`;
       e.node.style.setProperty('--c', rival.color);
       e.node.style.setProperty('--dark', `color-mix(in oklab, ${rival.color} 62%, #10151a)`);
@@ -226,20 +230,6 @@ function placeMarks() {
     setTimeout(() => entry.node.remove(), still.matches ? 0 : 500);
   }
   requestAnimationFrame(() => fresh.forEach((e) => e.node.classList.remove('new')));
-}
-
-function statusOf(rival) {
-  if (rival.chosen) return ['Your choice', 'pick'];
-  if (rival.out && seconds() * 1000 >= 0) return ['Ruled out', 'out'];
-  if (state.hush && (rival.pick || rival.favourite)) return ['Still standing', 'alive'];
-  if (rival.pick) return ['The jury’s pick', 'pick'];
-  if (rival.favourite) return ['One juror’s pick', 'pick'];
-  if (rival.result) {
-    if (rival.result.outcome !== 'built') return ['Built nothing', 'out'];
-    if (rival.passed) return [rival.result.tests === 'none' ? 'Finished' : 'Tests pass', 'alive'];
-    return ['Tests fail', 'out'];
-  }
-  return { waiting: ['Reading the project', ''], planning: ['Planning', ''], building: ['Building', ''], testing: ['Testing', ''], done: ['Done', ''], stuck: ['Stuck', 'out'] }[rival.stage] || ['', ''];
 }
 
 // ------------------------------------------------------------ drawing
@@ -301,8 +291,8 @@ function frame(now) {
   // With reduced motion there is nothing to redraw between changes.
   if (still.matches && now - previous < 250) return;
   previous = now;
-  // The demo waits for a bet, but not for ever.
-  if (playing && mode === 'demo' && state.betting) {
+  // A replay waits for a bet, but not for ever.
+  if (playing && replay && state.betting) {
     const left = Math.ceil((lastCall - now) / 1000);
     if (left <= 0) bet(null);
     else if ($('left')) $('left').textContent = left;
@@ -352,7 +342,7 @@ function advance() {
   if (count >= view.events.length && mode !== 'live') playing = false;
   if (count >= view.events.length) dress();
 }
-// Only in the demo. In a real race you bet in Claude Code.
+// Only in a replay. In a race of your own you bet in Claude Code.
 function bet(rival, why = null) {
   view.events.splice(count, 0, { at: view.events[count - 1].at, type: 'bet', rival, why });
   waits = pace(view);
@@ -363,7 +353,8 @@ function bet(rival, why = null) {
   dress();
 }
 function restart() {
-  if (mode === 'demo') view.events = view.events.filter((e) => e.type !== 'bet');
+  $('intro').hidden = true;
+  if (replay) view.events = view.events.filter((e) => e.type !== 'bet');
   waits = pace(view);
   document.querySelectorAll('.bubble').forEach((b) => b.remove());
   shut();
@@ -374,6 +365,7 @@ function restart() {
   dress();
 }
 function skip() {
+  $('intro').hidden = true;
   document.querySelectorAll('.bubble').forEach((b) => b.remove());
   show(view.events.length, { quiet: true });
   playing = mode === 'live' && !gone;
@@ -427,7 +419,7 @@ function dress() {
     ? { clear: 'Both jurors agreed, and neither thought it was close.', close: view.verdict.jurors.length > 1 ? 'Both jurors picked it, but it was close.' : 'Only one juror gave a verdict.', 'only one left': 'It is the only one left standing.' }[recommended.margin]
     : view.verdict.split.length ? 'Each juror preferred a different one, so this is a real choice.' : 'Every version has a serious problem.';
   const tail = state.complete && !state.chosen && state.phase === 'mapped' && mode === 'live' ? 'Choose in Claude Code.' : '';
-  if (state.judged || state.phase === 'mapped' || mode !== 'live') $('more').textContent = [why, luckLine(), tail].filter(Boolean).join(' ');
+  if (state.judged || state.phase === 'mapped' || mode !== 'live') $('more').textContent = [why, luckLine(), makerLine(), tail].filter(Boolean).join(' ');
   else clock();
 
   const key = JSON.stringify([state.phase, state.attacks.map((a) => [a.name, a.title]), state.struck, state.judged, state.decided, playing, state.complete, state.says.length, gone, state.hush, state.betting, state.bet, view.record?.of]);
@@ -444,8 +436,8 @@ function dress() {
 
 // What your bet came to, in a few words.
 const myRecord = () => {
-  if (mode !== 'demo') return view.record;
-  // The demo remembers one race: this one.
+  if (!replay) return view.record;
+  // A replay knows one bet: the one just placed.
   const b = state.bet;
   if (!b?.outcome) return null;
   const tally = { won: b.outcome === 'won' ? 1 : 0, of: b.outcome === 'open' ? 0 : 1 };
@@ -458,13 +450,27 @@ function luckLine() {
   return { won: streak > 1 ? `You called it, ${streak} in a row.` : 'You called it.', lost: `You backed ${bare(rivalOf(state.bet.rival).name)}. Not this time.`, open: 'Your bet stays undecided.' }[state.bet.outcome];
 }
 
+// How the person who ran this race did, once you've placed your own bet.
+function makerLine() {
+  const { maker } = view;
+  if (!replay || !maker || !state.judged || state.hush || !state.map) return '';
+  const name = (id) => bare(rivalOf(id).name);
+  const who = 'Whoever ran this race';
+  if (maker.bet) {
+    const too = state.bet?.rival === maker.bet ? ' too' : '';
+    const kept = !maker.chose ? '' : maker.kept === maker.bet ? ', and kept its version' : maker.kept ? `, but kept ${name(maker.kept)}’s version` : ', but kept none of them';
+    return `${who} backed ${name(maker.bet)}${too}${kept}.`;
+  }
+  return maker.kept ? `${who} kept ${name(maker.kept)}’s version.` : '';
+}
+
 function dressTable() {
   const table = $('table');
   table.hidden = !state.betting;
   $('saboteur').hidden = state.betting;
   $('jury').hidden = state.betting;
   if (!state.betting) return;
-  const demo = mode === 'demo';
+  const demo = replay;
   if (hand) {
     const reasons = Object.entries(view.reasons).map(([key, words]) => el('button', { type: 'button', cls: 'reason', on: { click: () => bet(hand, key) } }, words));
     put(table, el('h2', {}, sign('acorn'), `Why ${bare(rivalOf(hand).name)}?`, el('button', { type: 'button', cls: 'link', on: { click: () => { hand = null; dressTable(); } } }, 'Pick another')), el('div', { cls: 'cards' }, reasons));
@@ -473,7 +479,7 @@ function dressTable() {
   }
   const cards = state.rivals.filter((r) => r.result?.outcome === 'built').map((r) => {
     const form = view.form?.[r.id];
-    const facts = [statusOf(r)[0], `${r.result.added} lines`, form ? `picked by ${form.picked} of ${form.judged} juries here` : !demo && 'new to juries here'].filter(Boolean);
+    const facts = [statusOf(r, state)[0], `${r.result.added} lines`, form ? `picked by ${form.picked} of ${form.judged} juries here` : !demo && 'new to juries here'].filter(Boolean);
     return el('button', { type: 'button', cls: 'stake', vars: { '--c': r.color }, on: { click: () => { if (demo) { hand = r.id; dressTable(); } else showRival(r.id); } } }, el('span', { cls: 'badge' }, sign(r.id)), el('span', {}, el('b', {}, r.name), el('small', {}, facts.join(', '))));
   });
   const title = demo ? 'Put your acorn on one' : mode === 'live' ? 'Place your bet in Claude Code' : 'Place your bets';
@@ -596,7 +602,11 @@ function showAttack(name) {
     ];
   });
 }
-const pointList = (points) => points.length > 0 && el('ul', { cls: 'points' }, points.map((p) => el('li', { cls: p.side }, el('span', {}, p.point), el('small', { cls: 'cite' }, p.cite.replace(/^attack:/, 'attack: ').replace(/^tests$/, 'test results'), p.both ? ', both jurors' : ''))));
+const citation = (cite) => {
+  const attack = cite.startsWith('attack:') && state.attacks.find((a) => a.name === cite.slice(7));
+  return attack ? `Attack: ${attack.title}` : cite === 'tests' ? 'Test results' : cite;
+};
+const pointList = (points) => points.length > 0 && el('ul', { cls: 'points' }, points.map((p) => el('li', { cls: p.side }, el('span', {}, p.point), el('small', { cls: 'cite' }, citation(p.cite), p.both ? ', both jurors' : ''))));
 function showJuror(seat) {
   const juror = view.verdict.jurors.find((j) => j.seat === seat);
   open(`Juror ${seat}`, 'juror', null, () => [
@@ -614,7 +624,7 @@ function showRival(id) {
       el('p', { cls: 'choice' }, `“${r.belief}”`),
       r.out && el('p', { cls: 'verdict out' }, `Ruled out: ${r.out}.`),
       r.pick && !state.hush && el('p', { cls: 'verdict' }, 'Recommended by the jury.'),
-      result && el('p', { cls: 'lede' }, `${statusOf({ ...r, out: null, pick: false, favourite: false, chosen: false })[0]}. ${result.files} ${result.files === 1 ? 'file' : 'files'}, ${result.added} lines added, ${result.removed} removed${result.tokens ? `, ${result.tokens.toLocaleString('en-US')} new tokens` : ''}. ${result.changedTests?.length ? ORIGINALS[result.originalTests] || '' : ''}`),
+      result && el('p', { cls: 'lede' }, `${statusOf({ ...r, out: null, pick: false, favourite: false, chosen: false }, state)[0]}. ${result.files} ${result.files === 1 ? 'file' : 'files'}, ${result.added} lines added, ${result.removed} removed${result.tokens ? `, ${result.tokens.toLocaleString('en-US')} new tokens` : ''}. ${result.changedTests?.length ? ORIGINALS[result.originalTests] || '' : ''}`),
       state.judged && pointList(view.verdict.points[id] || []),
       r.breaks.map((b) => attackLink(b.name)),
       el('h3', {}, 'Decisions'),
@@ -653,7 +663,7 @@ function showRecord() {
       rivals.length > 0 && [el('h3', {}, 'When you backed'), el('ul', { cls: 'tally' }, rivals)],
       el('h3', {}, 'Your bets'),
       [...record.bets].reverse().slice(0, 12).map((b) => el('section', { cls: `card bet ${b.outcome}`, vars: { '--c': 'var(--accent)' } }, el('small', {}, b.task), el('p', { cls: 'choice' }, `${b.name}. ${RESULTS[b.outcome]}.`), b.why && el('p', {}, view.reasons[b.why]))),
-      mode === 'demo' && el('p', { cls: 'lede' }, 'In your own project, this fills up with every race you bet on.'),
+      replay && el('p', { cls: 'lede' }, 'In your own project, this fills up with every race you bet on.'),
     ];
   });
 }
@@ -664,7 +674,7 @@ function tell() {
   const rows = (state.map || []);
   put($('story'),
     el('h2', {}, 'The versions'),
-    el('ul', { cls: 'plain' }, state.rivals.map((r) => el('li', { vars: { '--c': r.color } }, who(r.id), ` ${statusOf(r)[0]}. `, r.out ? `${r.out[0].toUpperCase()}${r.out.slice(1)}. ` : '', `Believes: ${r.belief}`))),
+    el('ul', { cls: 'plain' }, state.rivals.map((r) => el('li', { vars: { '--c': r.color } }, who(r.id), ` ${statusOf(r, state)[0]}. `, r.out ? `${r.out[0].toUpperCase()}${r.out.slice(1)}. ` : '', `Believes: ${r.belief}`))),
     rows.length > 0 && [el('h2', {}, 'Where they split'), el('div', { cls: 'scroll' }, el('table', {},
       el('thead', {}, el('tr', {}, el('th', {}, 'Decision'), state.rivals.map((r) => el('th', { scope: 'col' }, r.name)))),
       el('tbody', {}, rows.map((row) => el('tr', {}, el('th', { scope: 'row' }, el('button', { type: 'button', cls: 'link', on: { click: () => showSplit(row) } }, row.question), row.result === 'agree' && el('small', {}, state.rivals.every((r) => row.cells[r.id]) ? 'They agreed' : 'Those who answered agreed')), state.rivals.map((r) => {
@@ -750,9 +760,68 @@ new ResizeObserver(() => {
 }).observe($('stage'));
 addEventListener('resize', paintSky);
 
+// ------------------------------------------------------------ a replay's opening, and its preview
+
+const NUMBERS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight'];
+function welcome() {
+  const n = view.rivals.length;
+  put($('intro'),
+    el('p', { cls: 'choice' }, `${NUMBERS[n] || n} AI developers with different beliefs built the same feature. `, view.verdict ? 'Watch, then guess who the jury picks.' : 'Watch where they went different ways.'),
+    el('ul', { cls: 'cast' }, view.rivals.map((r) => el('li', { vars: { '--c': r.color } }, el('span', { cls: 'badge' }, sign(r.id)), el('span', {}, el('b', {}, r.name), el('small', {}, r.belief))))),
+    el('button', { type: 'button', id: 'watch', on: { click: restart } }, sign('play'), 'Watch the race'));
+  $('intro').hidden = false;
+  $('watch').focus({ preventScroll: true });
+}
+
+function save(blob, name) {
+  const link = el('a', { href: URL.createObjectURL(blob), download: name });
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
+}
+async function savePoster(result) {
+  const at = view.events.findIndex((e) => e.type === 'bets');
+  const shown = stateAt({ ...view, events: view.events.filter((e) => e.type !== 'bet') }, result ? view.events.length : at + 1);
+  const canvas = await drawPoster(view, shown, look);
+  canvas.toBlob((blob) => save(blob, `${review.name}${result ? '' : '-no-spoilers'}.png`), 'image/png');
+}
+// What was taken out, what to look at, and what sharing would give away.
+function showReview() {
+  const { removed, check, weaknesses } = review;
+  const many = (n, word) => `${n} ${word}${n === 1 ? '' : /s$/.test(word) ? 'es' : 's'}`;
+  put($('review'),
+    el('h2', {}, 'Before you share this'),
+    el('p', {}, 'Only you can see this list. Nothing has been sent anywhere.'),
+    weaknesses.titles.length > 0 && el('section', { cls: 'warning' },
+      el('h3', {}, sign('crack'), 'This shows how to break your code'),
+      el('p', {}, `${weaknesses.kept ? 'You kept' : 'The jury picked'} ${bare(weaknesses.rival)}’s version, and the Saboteur got into it. Anyone who sees this replay learns how. If that code is in use, fix it first or don’t share.`),
+      el('ul', {}, weaknesses.titles.map((t) => el('li', {}, t)))),
+    check.length > 0 && el('section', {},
+      el('h3', {}, 'Please check'),
+      el('p', {}, 'These are still in there. No filter can know whether they’re private to you.'),
+      el('ul', { cls: 'checks' }, check.slice(0, 40).map((c) => el('li', {}, el('details', {}, el('summary', {}, el('b', {}, c.word), el('small', {}, c.kind, c.times > 1 ? `, ${c.times} times` : '')), el('p', {}, c.sentence))))),
+      check.length > 40 && el('p', {}, `And ${check.length - 40} more. “Read as text” shows everything.`),
+      el('p', {}, 'To black something out, tell Claude the word.')),
+    el('section', {},
+      el('h3', {}, 'Taken out'),
+      el('ul', {}, Object.entries(removed).map(([kind, n]) => el('li', {}, many(n, kind)))),
+      el('p', {}, 'Your code, dates, and other races were never in it.')),
+    el('div', { cls: 'saves' },
+      el('a', { href: 'replay', download: `${review.name}.html` }, 'Save the replay'),
+      el('button', { type: 'button', on: { click: () => savePoster(true) } }, 'Save the poster'),
+      view.verdict && el('button', { type: 'button', on: { click: () => savePoster(false) } }, 'Save a poster without the result'),
+      el('small', {}, `Posters use the look you’ve chosen: ${LOOK_NAMES[look]}.`)));
+}
+if (replay) {
+  put($('brand'), el('a', { href: 'https://github.com/ManavShar/best-of-tree', target: '_blank', rel: 'noopener noreferrer' }, 'Made with Best of Tree'));
+}
+if (review) document.documentElement.dataset.review = '';
+
 settle(0, null);
 setLook(savedLook() || 'tree', false);
 dress();
 document.fonts?.ready.then(() => arrange(0));
+if (replay) welcome();
 requestAnimationFrame(frame);
 setTimeout(refresh, 1000);
