@@ -1,6 +1,8 @@
 // What the page knows at each moment, and where everything goes. No drawing and
 // no page elements in here, so it can be tested on its own.
 
+// Details and clarifications come after the first line of a task.
+export const headline = (task) => task.trim().split('\n')[0].trim();
 export const bare = (name) => name.replace(/^The /, 'the ');
 export const list = (words) => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`);
 

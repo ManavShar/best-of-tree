@@ -1,4 +1,4 @@
-import { stateAt, nowLine, pace, layout, ease, mixSamples, bare, list, statusOf } from './model.js';
+import { stateAt, nowLine, pace, layout, ease, mixSamples, bare, list, statusOf, headline } from './model.js';
 import { sign, useDrawings } from './symbols.js';
 import { LOOKS, drawStrike } from './looks.js';
 import { drawPoster } from './poster.js';
@@ -412,7 +412,8 @@ function speak(event) {
 const put = (node, ...children) => node.replaceChildren(...children.flat(3).filter(Boolean));
 let dressed = '';
 function dress() {
-  $('task').textContent = view.task;
+  $('task').textContent = headline(view.task);
+  $('task').title = view.task;
   const line = nowLine(view, state);
   if ($('now').textContent !== line) $('now').textContent = line;
   const { recommended } = view.verdict || {};
@@ -687,6 +688,8 @@ function showRecord() {
 function tell() {
   const rows = (state.map || []);
   put($('story'),
+    // The title is only the first line, and nothing may be hidden from a reader.
+    view.task.trim() !== headline(view.task) && [el('h2', {}, 'The whole task'), el('p', { cls: 'whole' }, view.task.trim())],
     el('h2', {}, 'The versions'),
     el('ul', { cls: 'plain' }, state.rivals.map((r) => el('li', { vars: { '--c': r.color } }, who(r.id), ` ${statusOf(r, state)[0]}. `, r.out ? `${r.out[0].toUpperCase()}${r.out.slice(1)}. ` : '', `Believes: ${r.belief}`))),
     rows.length > 0 && [el('h2', {}, 'Where they split'), el('div', { cls: 'scroll' }, el('table', {},

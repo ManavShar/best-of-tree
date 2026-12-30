@@ -1,6 +1,6 @@
 // One picture of a race, for places that can't play a replay. It uses the same
 // arrangement and the same painters as the page, and adds the words.
-import { layout, nowLine, statusOf } from './model.js';
+import { layout, nowLine, statusOf, headline } from './model.js';
 import { LOOKS, mix } from './looks.js';
 import { sign } from './symbols.js';
 
@@ -93,7 +93,7 @@ export async function drawPoster(view, state, look) {
   // The header first, because the picture takes what is left.
   let y = 40;
   write('Best of Tree', 52, y, { font: `${heavy}22px ${title}`, fill: accent, halo: false });
-  const task = view.task.replace(/^./, (c) => c.toUpperCase());
+  const task = headline(view.task).replace(/^./, (c) => c.toUpperCase());
   ctx.font = `${slanted}${heavy}44px ${title}`;
   y = write(task, 52, y + 32, { font: ctx.font, width: balanced(ctx, task, 1260, 2), most: 2, lead: 1.1, halo: false }) + 8;
   y = write(nowLine(view, state), 52, y, { font: `bold 27px ${body}`, halo: false });

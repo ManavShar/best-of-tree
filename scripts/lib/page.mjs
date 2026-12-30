@@ -24,7 +24,7 @@ export function renderPage(view, { mode, review }) {
   const fonts = read('fonts.css').replace(/url\(fonts\/([\w-]+\.woff2)\)/g, (_, file) => `url(data:font/woff2;base64,${fs.readFileSync(path.join(UI, 'fonts', file)).toString('base64')})`);
   const parts = {
     NONCE: nonce,
-    TITLE: `${view.task.replace(/\s+/g, ' ').slice(0, 60)} | Best of Tree`.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`),
+    TITLE: `${view.task.trim().split('\n')[0].replace(/\s+/g, ' ').slice(0, 60)} | Best of Tree`.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`),
     CSP: `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; font-src data:; img-src data:; connect-src ${mode === 'live' ? "'self'" : "'none'"}; base-uri 'none'; form-action 'none'`,
     STYLE: `${fonts}\n${read('style.css')}`,
     SCRIPT: script,

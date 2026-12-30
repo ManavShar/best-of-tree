@@ -290,3 +290,5 @@ td small, th small { display: block; font-weight: 400; }
 .recollection small { display: block; }
 .recollection p, .was { margin: 4px 0 0 !important; color: var(--soft); }
 [data-look='transit'] .recollection > .sign, [data-look='ink'] .recollection > .sign { color: #8a5320; }
+
+.whole { white-space: pre-line; }

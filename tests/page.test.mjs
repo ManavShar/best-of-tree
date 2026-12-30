@@ -10,7 +10,7 @@ import { startJury, readBench, reachVerdict } from '../scripts/lib/jury.mjs';
 import { buildView, isOver } from '../scripts/lib/view.mjs';
 import { renderPage, servePage, readDemo, openerFor, canOpen } from '../scripts/lib/page.mjs';
 import { watchRace, savePage } from '../scripts/lib/watch.mjs';
-import { stateAt, nowLine, pace, forkTree, layout } from '../ui/model.js';
+import { stateAt, nowLine, pace, forkTree, layout, headline } from '../ui/model.js';
 
 const HOSTILE = '</script><script>alert(1)</script><img src=x onerror=alert(2)> \u2028 {{DATA}}';
 
@@ -175,4 +175,9 @@ test('races recorded before the page existed still get their map', async (t) => 
   fs.writeFileSync(path.join(race.folder, 'map.json'), '[]');
   appendEvent(race.folder, { type: 'choice', rival: null });
   assert.deepEqual(buildView(root, race.id).events.slice(-2).map((e) => e.type), ['map', 'choice']);
+});
+
+test('a long task keeps its details out of the title', () => {
+  assert.equal(headline('Import a price list\n\nClarified by the user: from a CSV file'), 'Import a price list');
+  assert.match(renderPage({ ...readDemo(), task: 'Import a <list>\nwith details' }, { mode: 'saved' }).html, /<title>Import a &#60;list&#62; \| Best of Tree<\/title>/);
 });
