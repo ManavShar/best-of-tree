@@ -56,6 +56,8 @@ For each attack: a `name` like `minus-three-mugs`, a `title` of 60 characters at
 - **serious**: wrong money, lost data, a security hole, or a crash in ordinary use
 - **minor**: anything else
 
+A jury will read these notes and see the versions under other letters, so don't name versions by letter in them.
+
 Logging the same name again replaces the earlier entry.
 
 ## Being funny

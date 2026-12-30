@@ -5,14 +5,15 @@ import { HOME, projectRoot, uncommitted, fingerprint, detectTestCommand, runTest
 import { loadRivals, pickRivals } from './rivals.mjs';
 import { writeBrief } from './brief.mjs';
 import { wasGuarded } from './guard.mjs';
-import { ATTACK_NAME, readVersions, readSabotage, missingScripts, attacksOf, removeArena } from './sabotage.mjs';
+import { clean, LIMITS } from './notes.mjs';
+import { readSabotage, removeArena } from './sabotage.mjs';
+import { removeBench } from './jury.mjs';
 
 export const RACE_ID = /^\d{8}-\d{6}-[a-z0-9-]+$/;
-export const SABOTEUR = 'saboteur';
-export const STAGES = ['planning', 'building', 'testing', 'done', 'stuck'];
 // Left behind by running things, not written by a rival.
 const LITTER = ['node_modules', '__pycache__', '.pytest_cache'].map((dir) => `:(exclude,glob)**/${dir}/**`);
-const LIMITS = { title: 70, expected: 160, because: 240, question: 140, choice: 200, over: 200, why: 400, file: 200, text: 240 };
+export const SABOTEUR = 'saboteur';
+export const JURORS = ['juror-1', 'juror-2'];
 
 export const writeJson = (file, data) => {
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -60,10 +61,12 @@ export const readMap = (folder) => (fs.existsSync(path.join(folder, 'map.json'))
 export function measuredCost(root) {
   const folders = listRaces(root).map((id) => path.join(root, HOME, 'races', id));
   const seen = folders.flatMap((folder) => readResults(folder)?.rivals || []).filter((r) => r.usage);
+  const average = (list) => (list.length ? Math.round(list.reduce((a, b) => a + b, 0) / list.length) : null);
   const sabotage = folders.map((folder) => readUsage(folder, SABOTEUR)?.newTokens).filter(Boolean);
+  const jury = folders.map((folder) => JURORS.reduce((sum, id) => sum + (readUsage(folder, id)?.newTokens || 0), 0)).filter(Boolean);
   if (!seen.length) return null;
   const mean = (pick) => Math.round(seen.reduce((total, r) => total + pick(r), 0) / seen.length);
-  return { runs: seen.length, newTokens: mean((r) => r.usage.newTokens), cachedTokens: mean((r) => r.usage.cachedTokens), minutes: Math.round(mean((r) => (r.minutes || 0) * 10)) / 10, saboteurNewTokens: sabotage.length ? Math.round(sabotage.reduce((a, b) => a + b, 0) / sabotage.length) : null };
+  return { runs: seen.length, newTokens: mean((r) => r.usage.newTokens), cachedTokens: mean((r) => r.usage.cachedTokens), minutes: Math.round(mean((r) => (r.minutes || 0) * 10)) / 10, saboteurNewTokens: average(sabotage), juryNewTokens: average(jury) };
 }
 
 // Git's own private ignore list, so the user's .gitignore stays untouched.
@@ -141,101 +144,6 @@ export async function startRace({ cwd, task, rivals, test, ignoreUncommitted = f
     fs.rmSync(folder, { recursive: true, force: true });
     throw error;
   }
-}
-
-// Notes end up in terminals and web pages, so control characters are removed.
-export function clean(value, limit) {
-  const text = String(value ?? '').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]+/g, ' ').trim();
-  if (text.length <= limit) return text;
-  // Cut between words when there is a space near the end.
-  const cut = text.slice(0, limit - 1);
-  const space = cut.lastIndexOf(' ');
-  return `${(space > limit * 0.6 ? cut.slice(0, space) : cut).trimEnd()}…`;
-}
-
-export function parseNotes(text) {
-  const trimmed = text.trim();
-  if (!trimmed) throw new Error('There were no notes to log.');
-  if (trimmed.startsWith('[')) return JSON.parse(trimmed);
-  return trimmed.split('\n').filter((line) => line.trim()).map((line) => JSON.parse(line));
-}
-
-export function logNotes(root, id, rivalId, notes) {
-  const race = loadRace(root, id);
-  const saboteur = rivalId === SABOTEUR;
-  if (!saboteur && !race.rivals.some((r) => r.id === rivalId)) throw new Error(`${rivalId} is not in this race.`);
-  if (saboteur ? readSabotage(race.folder) : readResults(race.folder)) throw new Error('This part of the race is already finished.');
-  if (saboteur && !readVersions(race.folder)) throw new Error('The Saboteur has not been called yet.');
-  const types = ['stage', saboteur ? 'attack' : 'decision', 'say'];
-  const events = notes.map((note, index) => {
-    const where = `Note ${index + 1}`;
-    if (!types.includes(note?.type)) throw new Error(`${where}: "type" must be one of ${types.join(', ')}.`);
-    const event = { type: note.type, rival: rivalId };
-    if (note.type === 'stage') {
-      if (!STAGES.includes(note.stage)) throw new Error(`${where}: "stage" must be one of ${STAGES.join(', ')}.`);
-      event.stage = note.stage;
-    } else if (note.type === 'say') {
-      event.text = clean(note.text, LIMITS.text);
-      if (!event.text) throw new Error(`${where}: "text" is empty.`);
-    } else if (note.type === 'attack') {
-      if (!ATTACK_NAME.test(note.name || '')) throw new Error(`${where}: "name" must look like: minus-three-mugs`);
-      if (!['serious', 'minor'].includes(note.severity)) throw new Error(`${where}: "severity" must be serious or minor.`);
-      Object.assign(event, { name: note.name, severity: note.severity });
-      for (const key of ['title', 'expected', 'because']) {
-        event[key] = clean(note[key], LIMITS[key]);
-        if (!event[key]) throw new Error(`${where}: an attack needs "${key}".`);
-      }
-    } else {
-      for (const key of ['question', 'choice', 'over', 'why', 'file']) event[key] = clean(note[key], LIMITS[key]);
-      for (const key of ['question', 'choice', 'why']) if (!event[key]) throw new Error(`${where}: a decision needs "${key}".`);
-    }
-    return event;
-  });
-  const reply = [];
-  for (const event of events) {
-    const twin = event.type === 'say' && sameJoke(event.text, readEvents(race.folder).filter((e) => e.type === 'say').map((e) => e.text));
-    if (twin) reply.push(`Someone already joked about ${twin}, so that line was not saved. Find something of your own, or say nothing.`);
-    else appendEvent(race.folder, event);
-  }
-  if (saboteur) {
-    const missing = missingScripts(race.folder);
-    reply.push(missing.length ? `Still to write: ${missing.join(', ')}.` : `${attacksOf(race.folder).length} attack(s) logged, each with a script for every version.`);
-  } else {
-    reply.push(`Race news: ${raceNews(race, rivalId).join(' ')}`);
-  }
-  return reply;
-}
-
-// Rivals read the same code, so they notice the same oddities and tell the same
-// joke. Two lines count as one joke if they share a name from the code, or most
-// of their longer words.
-const DULL = new Set('about after again already also another anyone because been before being could does done down each even every from have here into just like more most much nobody only other over really still than that their them then there these they thing this those were what when where which while will with would your'.split(' '));
-export function sameJoke(text, earlier) {
-  const names = (t) => new Set((t.match(/\b[a-z]+(?:[A-Z]\w*|_\w+|\d\w*)\b/g) || []).map((w) => w.toLowerCase()));
-  const words = (t) => new Set((t.toLowerCase().match(/[a-z]{4,}/g) || []).filter((w) => !DULL.has(w)));
-  for (const other of earlier) {
-    const name = [...names(text)].find((n) => names(other).has(n));
-    if (name) return name;
-    const mine = words(text);
-    const theirs = words(other);
-    const shared = [...mine].filter((w) => theirs.has(w));
-    if (shared.length >= 3 && shared.length >= Math.min(mine.size, theirs.size) / 2) return `"${shared[0]}"`;
-  }
-  return null;
-}
-
-// Only stages are shared between rivals. Sharing decisions would make them copy
-// or avoid each other, and the comparison would mean nothing.
-export function raceNews(race, exceptId) {
-  const latest = {};
-  for (const event of readEvents(race.folder)) if (event.type === 'stage') latest[event.rival] = event.stage;
-  return race.rivals
-    .filter((r) => r.id !== exceptId)
-    .map((r) => {
-      const stage = latest[r.id];
-      if (!stage) return `${r.name} hasn't started.`;
-      return stage === 'done' ? `${r.name} is done.` : `${r.name} is ${stage}.`;
-    });
 }
 
 export function decisionsOf(folder) {
@@ -374,10 +282,48 @@ export function saveMap(root, id, rows) {
 export function cleanRace(root, id, { deleteBranches = false } = {}) {
   const race = loadRace(root, id);
   removeArena(root, race.folder);
+  removeBench(root, race.folder);
   for (const entry of race.rivals) {
     if (fs.existsSync(entry.tree)) git(root, ['worktree', 'remove', '--force', entry.tree]);
     if (deleteBranches && runGit(root, ['show-ref', '--verify', '--quiet', `refs/heads/${entry.branch}`]).ok) git(root, ['branch', '-D', entry.branch]);
   }
   runGit(root, ['worktree', 'prune']);
   return { id, branchesDeleted: deleteBranches };
+}
+
+// The user's decision, kept with what the jury thought at the time.
+export function chooseVersion(root, id, rivalId) {
+  const race = loadRace(root, id);
+  const results = readResults(race.folder);
+  if (!results) throw new Error('This race has not finished yet.');
+  if (rivalId !== 'none' && results.rivals.find((r) => r.id === rivalId)?.outcome !== 'built') throw new Error(`${rivalId} has no version to choose.`);
+  const file = path.join(race.folder, 'verdict.json');
+  const verdict = fs.existsSync(file) ? readJson(file) : null;
+  const choice = {
+    rival: rivalId === 'none' ? null : rivalId,
+    juryPick: verdict?.recommended?.id ?? null,
+    ruledOut: Boolean(verdict?.ruledOut.some((r) => r.id === rivalId)),
+    at: new Date().toISOString(),
+  };
+  writeJson(path.join(race.folder, 'choice.json'), choice);
+  appendEvent(race.folder, { type: 'choice', rival: choice.rival });
+  return choice;
+}
+
+// Puts a version into the user's files, all of it or nothing, and leaves the
+// commit to them.
+export function applyVersion(root, id, rivalId) {
+  const race = loadRace(root, id);
+  const entry = race.rivals.find((r) => r.id === rivalId);
+  const result = readResults(race.folder)?.rivals.find((r) => r.id === rivalId);
+  if (!entry || result?.outcome !== 'built') throw new Error(`${rivalId} has no version to apply.`);
+  const dirty = git(root, ['status', '--porcelain', '-z', '--untracked-files=all', '--', ...result.files]).split('\0').filter(Boolean);
+  if (dirty.length) throw new Error(`You have uncommitted changes in files this would touch (${dirty.map((d) => d.slice(3)).join(', ')}). Commit or put them aside first. Nothing was changed.`);
+  const patch = path.join(race.folder, `${rivalId}.patch`);
+  fs.writeFileSync(patch, runGit(root, ['diff', '--binary', '--no-color', '--no-ext-diff', '--no-textconv', '--full-index', race.base, entry.branch]).raw);
+  const applied = runGit(root, ['apply', '--whitespace=nowarn', patch]);
+  fs.rmSync(patch);
+  if (!applied.ok) throw new Error(`Your project has moved on since the race, so this version no longer fits cleanly. Nothing was changed. You can still merge the branch ${entry.branch} yourself.`);
+  appendEvent(race.folder, { type: 'applied', rival: rivalId });
+  return { applied: rivalId, files: result.files, committed: false };
 }

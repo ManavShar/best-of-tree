@@ -6,30 +6,30 @@ When an AI writes code for you, it quietly makes dozens of choices and shows you
 
 Best of Tree is a [Claude Code](https://code.claude.com) plugin that shows you. Give it a task, and rivals with different beliefs each build it in their own copy of your project (a git work*tree*, hence the name). You get a map of where they chose differently, plus the working code for every version.
 
-> **Early days.** Races, decision maps, test checks and the Saboteur work today. The jury, the live page and replays are [next](#whats-next).
+> **Early days.** Races, decision maps, the Saboteur and the Jury work today. Hybrids, the live page and replays are [next](#whats-next).
 
 ## A real race
 
-Task: *add discount codes to the cart: percentage and fixed-amount codes*, on a 20-line shopping cart.
+Task: *let customers place an order that takes the items out of stock*, on a 20-line shopping cart.
 
-|  | Minimalist | Speedrunner | Paranoid |
+|  | Minimalist | Paranoid | Architect |
 |---|---|---|---|
-| **Who checks that a code makes sense?** | Nobody<br>⚡ *a coupon worth minus five dollars* | The cart checks its type and sign<br>⚡ *4.99 cents off* | The whole list is checked up front |
-| **What does a second code do?** | Replaces the first | Replaces the first | Refused until the first is removed |
-| **When does the total stop at zero?** | Always, even with no code<br>⚡ *a returned mug* | Only with a code | Only the discount is capped |
-| **Size, with tests** | +45 lines | +46 lines | +175 lines |
+| **What is checked before stock is taken?** | Only that there is enough<br>⚡ *paid for a mug with minus six pens*<br>⚡ *a blank quantity, then 1000 mugs*<br>⚡ *an item with no price* | Quantities and prices | Quantities, not prices<br>⚡ *an item with no price*<br>⚡ *an item lowered to zero* |
+| **What holds the stock?** | A plain Map | *(not logged)* | A part you can swap for a database |
+| **Size, with tests** | +53 lines | +143 lines | +166 lines |
+| **The Jury** | Ruled out: two serious breaks | **Recommended**, by both jurors | Second |
 
-⚡ marks where the Saboteur got in, and through which decision. All three versions passed their tests.
+⚡ marks where the Saboteur got in, and through which decision. All three versions passed their own tests.
 
-So: four times the code, or a coupon that raises the price if somebody mistypes it. That's a real choice, and now you get to make it. A single prompt would have picked for you without a word.
+Ask for this feature once and you'd get one of these, without knowing there was a question. Here you see the choice, what it costs and what it lets in. Then you decide.
 
 Overheard along the way:
 
-> **The Speedrunner:** "The Paranoid hasn't started. I assume they're checking the starting line for tripwires."
+> **The Architect:** "The shop has two functions for adding mugs and no concept of owning any. I have founded a Ministry of Stock. It has one minister and he only does mugs."
 >
-> **The Paranoid:** "I typed a hundred thousand x's into the discount box. Somewhere there is a customer who would call that a Thursday."
+> **The Saboteur:** "I left the quantity box blank and B now stocks NaN mugs. I then ordered a thousand of them, and B said yes."
 >
-> **The Saboteur:** "I used a coupon in B's shop. My 900 cent mug now costs 1400. I have never felt so valued as a customer."
+> **A juror,** in another race: "Version A booked one quarterly planning meeting and printed it twice. The court has attended such meetings and understands."
 
 ## Install
 
@@ -59,7 +59,13 @@ It suggests the three rivals most likely to disagree about your task, and you ca
 /bestoftree "add login" with minimalist, paranoid, gambler
 ```
 
-Each version ends up on its own branch. Nothing is merged unless you ask.
+It asks each time whether the [Saboteur](#the-saboteur) should join. Say so up front to skip the question:
+
+```
+/bestoftree "add login" with minimalist, paranoid, gambler, with saboteur
+```
+
+At the end the [Jury](#the-jury) recommends a version, and you choose. If you want it, you see what would change and say yes before anything touches your files. The changes are left uncommitted for you to review. Every version also stays on its own branch.
 
 ## The rivals
 
@@ -89,13 +95,31 @@ When the rivals are done, the Saboteur gets their finished versions with the nam
 
 It has no shell. Its scripts run in a **locked box**: they can write only inside the copy they attack, reach only localhost, and don't get your environment variables. macOS has one built in. On Linux, install `bubblewrap` with your package manager. (Recent Ubuntu versions also block it by default, see [Claude Code's sandbox guide](https://code.claude.com/docs/en/sandboxing).) Without a locked box, Claude Code asks you before the scripts run, and the report says so.
 
+## The Jury
+
+*Believes: no evidence, no point.*
+
+Two jurors judge the finished versions. They don't know who wrote what, and they can't talk to each other.
+
+- **Evidence comes first.** A version is out if its tests fail, or if both jurors agree that a proven break is serious. If they disagree, the milder ruling counts.
+- **Every point needs a citation:** a line of code, an attack or a test result. The race checks that it exists.
+- **They read in opposite orders.** AI judges tend to be swayed by what they see first. If the order changes the answer, the jurors disagree and you hear that the jury is split, instead of getting a false winner.
+- **They only recommend.** You make the final call, and you can overrule them.
+
+The jurors are AI, from the same family as the rivals, so they can share the same blind spots. Read their reasons, not only their pick.
+
 ## What it costs
 
-A race uses your normal Claude Code plan or API key. Each rival does the whole task, and the Saboteur has to read and attack every version. **Expect a race with three rivals to cost about six times** what doing the task once would.
+A race uses your normal Claude Code plan or API key. Each rival does the whole task, and the Saboteur and both jurors have to read every version. With three rivals, compared with doing the task once:
 
-In the race above, each rival used 14,000 to 18,000 new tokens and the Saboteur used 40,000, plus tokens re-read from cache. That was a tiny project, so expect more on yours. After your first race, Best of Tree shows the average measured in your own project before you start.
+| | Roughly |
+|---|---|
+| Three rivals and the Jury | 6 times the tokens |
+| The same, with the Saboteur | 9 times the tokens |
 
-It isn't worth it for a typo, and it will tell you so.
+In the race above, each rival used about 16,000 new tokens, the Saboteur 46,000 and the two jurors 47,000 together, plus tokens re-read from cache. That was a tiny project, so expect more on yours. After your first race, Best of Tree shows the average measured in your own project before you start.
+
+So save it for decisions you'll live with. It isn't worth it for a typo, and it will tell you so.
 
 ## How it keeps the race honest
 
@@ -118,7 +142,7 @@ Tested on Linux and macOS. Windows is untested.
 
 - [x] Races, decision map, test checks, eight rivals
 - [x] **The Saboteur**, who tries to break every version and has to prove it
-- [ ] **The Jury**, which judges without knowing who wrote what. You make the final call
+- [x] **The Jury**, which judges without knowing who wrote what. You make the final call
 - [ ] A hybrid that combines the best parts, tested like any other version
 - [ ] Live page with branching timelines, and bets on the outcome
 - [ ] Replays you can share, with your code left out

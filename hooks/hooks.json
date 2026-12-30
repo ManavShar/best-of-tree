@@ -1,5 +1,5 @@
 {
-  "description": "Keeps each Best of Tree rival inside its own copy of the project, limits the Saboteur to writing attack scripts, and records what each one used. Does nothing for any other agent.",
+  "description": "Keeps each Best of Tree rival inside its own copy of the project, limits the Saboteur to writing attack scripts and the jury to reading, and records what each one used. Does nothing for any other agent.",
   "hooks": {
     "PreToolUse": [
       {
@@ -11,7 +11,7 @@
     ],
     "SubagentStop": [
       {
-        "matcher": "^best-of-tree:(rival|saboteur)$",
+        "matcher": "^best-of-tree:(rival|saboteur|juror)$",
         "hooks": [
           { "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/hook.mjs", "usage"], "timeout": 20 }
         ]

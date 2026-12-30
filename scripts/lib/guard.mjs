@@ -1,15 +1,20 @@
-// Keeps each rival inside its own copy, and the Saboteur to writing attack
-// scripts. This prevents accidents and peeking. It is not a sandbox: a rival can
+// Keeps each rival inside its own copy, the Saboteur to writing attack scripts,
+// and jurors to reading. This prevents accidents and peeking. It is not a sandbox: a rival can
 // still run code, and code can do anything you can.
 import fs from 'node:fs';
 import path from 'node:path';
 import { HOME } from './project.mjs';
 import { CLI } from './brief.mjs';
-import { RACE_ID, SABOTEUR } from './race.mjs';
-import { LAB, ATTACK_NAME, readVersions } from './sabotage.mjs';
+import { RACE_ID, SABOTEUR, JURORS } from './race.mjs';
+import { ATTACK_NAME, readVersions } from './sabotage.mjs';
+import { LAB } from './versions.mjs';
+import { seatOf } from './jury.mjs';
 
 export const RIVAL_AGENT = 'best-of-tree:rival';
 export const SABOTEUR_AGENT = 'best-of-tree:saboteur';
+export const JUROR_AGENT = 'best-of-tree:juror';
+export const AGENTS = [RIVAL_AGENT, SABOTEUR_AGENT, JUROR_AGENT];
+const agentFor = (who) => (who === SABOTEUR ? SABOTEUR_AGENT : JURORS.includes(who) ? JUROR_AGENT : RIVAL_AGENT);
 
 const allow = (reason) => ({ decision: 'allow', reason });
 const deny = (reason) => ({ decision: 'deny', reason });
@@ -54,7 +59,7 @@ function placesIn(text) {
 function bind(root, agentId, text, agentType) {
   const file = path.join(root, HOME, 'agents', `${String(agentId).replace(/[^\w-]/g, '_')}.json`);
   if (fs.existsSync(file)) return JSON.parse(fs.readFileSync(file, 'utf8'));
-  const first = placesIn(text).find((p) => (p.rival === SABOTEUR) === (agentType === SABOTEUR_AGENT));
+  const first = placesIn(text).find((p) => agentFor(p.rival) === agentType);
   if (!first || !fs.existsSync(path.join(root, HOME, 'races', first.race, 'briefs', `${first.rival}.md`))) return null;
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, JSON.stringify(first));
@@ -86,10 +91,11 @@ const endsWithHeredoc = (lines, word) => lines.length > 2 && lines.indexOf(word)
 
 // The race's own steps, for the main conversation. They'd otherwise ask one by
 // one after the rivals return. Left out on purpose, so they still ask: a custom
-// test command, ignoring uncommitted work, and cleaning up.
+// test command, ignoring uncommitted work, cleaning up, and above all applying
+// a version to the user's own files.
 const RACE = String.raw`\d{8}-\d{6}-[a-z0-9-]+`;
 const LIMIT = String.raw`(?: --timeout \d{1,5})?`;
-const PLAIN = new RegExp(`^(?:cast|list|(?:finish|decisions|report|sabotage|verify) ${RACE}${LIMIT})$`);
+const PLAIN = new RegExp(`^(?:cast|list|(?:finish|decisions|report|sabotage|verify|jury|verdict) ${RACE}${LIMIT}|choose ${RACE} [a-z-]+)$`);
 export function isRaceCommand(command) {
   const lines = String(command).trim().split('\n');
   const prefix = `node "${CLI}" `;
@@ -123,7 +129,7 @@ const FORBIDDEN = [
 ];
 
 export function judge(input) {
-  if (![RIVAL_AGENT, SABOTEUR_AGENT].includes(input?.agent_type)) {
+  if (!AGENTS.includes(input?.agent_type)) {
     const step = input?.tool_input?.command ?? '';
     if (input?.agent_id || input?.tool_name !== 'Bash' || !isRaceCommand(step)) return null;
     // Running attack scripts without a locked box is the user's call.
@@ -139,7 +145,8 @@ export function judge(input) {
   const me = bind(root, input.agent_id, `${target}\n${command}`, input.agent_type);
   if (!me) return deny('Read the brief file named in your prompt first.');
 
-  const verdict = (me.rival === SABOTEUR ? checkSaboteur : check)(root, me, input, target, command);
+  const checker = { [SABOTEUR_AGENT]: checkSaboteur, [JUROR_AGENT]: checkJuror }[input.agent_type] || check;
+  const verdict = checker(root, me, input, target, command);
   return { ...verdict, root, me };
 }
 
@@ -171,6 +178,18 @@ function checkSaboteur(root, me, input, target, command) {
     return deny('You have no shell. Write a script, then run it with the try command from your brief, exactly as shown and on its own.');
   }
   return {};
+}
+
+function checkJuror(root, me, input, target, command) {
+  const race = path.join(root, HOME, 'races', me.race);
+  const seat = seatOf(race, me.rival);
+  if (['Read', 'Grep', 'Glob'].includes(input.tool_name)) {
+    const resolved = target ? realish(path.resolve(input.cwd || root, target)) : '';
+    const fine = resolved && (within(resolved, realish(seat)) || resolved === realish(path.join(race, 'briefs', `${me.rival}.md`)));
+    return fine ? {} : deny(`Look only at the versions in ${seat}`);
+  }
+  if (input.tool_name === 'Bash') return isLogCall(command, me, seat) ? allow('Race log entry') : deny('You have no shell. Read the evidence, and use the log command from your brief exactly as shown and on its own.');
+  return deny('Jurors read. They never change anything.');
 }
 
 function check(root, me, input, target, command) {

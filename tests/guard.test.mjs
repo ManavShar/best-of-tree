@@ -5,7 +5,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { makeProject, write, TRIO } from './helpers.mjs';
-import { startRace, readEvents, finishRace, logNotes } from '../scripts/lib/race.mjs';
+import { startRace, readEvents, finishRace } from '../scripts/lib/race.mjs';
+import { logNotes } from '../scripts/lib/notes.mjs';
 import { judge, isRaceCommand, RIVAL_AGENT } from '../scripts/lib/guard.mjs';
 import { logCommand, CLI } from '../scripts/lib/brief.mjs';
 import { readTranscriptUsage } from '../scripts/lib/usage.mjs';
@@ -104,12 +105,12 @@ test('the race’s own steps are approved, but only in their exact shape', async
   const id = '20300102-030405-add-login';
   const bot = `node "${CLI}"`;
   const yes = [
-    'cast', 'list', `finish ${id}`, `finish ${id} --timeout 900`, `decisions ${id}`, `report ${id}`,
+    'cast', 'list', `finish ${id}`, `finish ${id} --timeout 900`, `decisions ${id}`, `report ${id}`, `jury ${id}`, `verdict ${id}`, `choose ${id} old-timer`, `choose ${id} none`,
     `map ${id} <<'ROWS'\nsplit | Where? | paranoid#1 $(rm -rf x) | gambler#1 there\nROWS`,
     "start --rivals minimalist,old-timer,paranoid <<'TASK'\nadd `login`; it's \"new\"\nTASK",
   ];
   const no = [
-    `clean ${id}`, `clean ${id} --delete-branches`, 'cast; ls', 'cast && ls', `report ${id} > src/a.js`, `report $(ls)`, `report ${id}\nls`,
+    `apply ${id} paranoid`, `choose ${id} x; ls`, `clean ${id}`, `clean ${id} --delete-branches`, 'cast; ls', 'cast && ls', `report ${id} > src/a.js`, `report $(ls)`, `report ${id}\nls`,
     "start --rivals a,b,c --test 'rm -rf x' <<'TASK'\nx\nTASK", "start --rivals a,b,c --ignore-uncommitted <<'TASK'\nx\nTASK",
     "start --rivals a,b,c <<'TASK'\nx\nTASK\nls", "start --rivals a,b,c <<TASK\n$(ls)\nTASK", `map ${id} <<'ROWS'\nROWS\nls\nROWS`,
   ];

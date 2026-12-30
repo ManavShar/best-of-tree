@@ -3,8 +3,10 @@ import fs from 'node:fs';
 import { parseArgs } from 'node:util';
 import { projectRoot } from './lib/project.mjs';
 import { loadRivals } from './lib/rivals.mjs';
-import { startRace, finishRace, logNotes, parseNotes, decisionsOf, loadRace, saveMap, parseMap, cleanRace, listRaces, measuredCost } from './lib/race.mjs';
+import { startRace, finishRace, decisionsOf, loadRace, saveMap, parseMap, chooseVersion, applyVersion, cleanRace, listRaces, measuredCost } from './lib/race.mjs';
+import { logNotes, parseNotes } from './lib/notes.mjs';
 import { findRoot } from './lib/guard.mjs';
+import { startJury, reachVerdict } from './lib/jury.mjs';
 import { startSabotage, tryAttack, verifySabotage } from './lib/sabotage.mjs';
 import { report } from './lib/report.mjs';
 
@@ -20,6 +22,10 @@ const HELP = `Best of Tree
   sabotage <race>                        Hand the finished versions to the Saboteur, names hidden
   try <race> <version> <attack>          Run one attack script once
   verify <race>                          Run every attack twice and keep what was proven
+  jury <race>                            Hand the versions to two jurors, names hidden
+  verdict <race>                         Turn what the jurors wrote into a recommendation
+  choose <race> <rival|none>             Record which version you chose
+  apply <race> <rival>                   Put that version into your files, uncommitted
   decisions <race>                       Show every logged decision
   map <race> <<ROWS                      Save the comparison, one row per line:
                                          split | question | rival#1 choice !attack | rival#2 choice
@@ -80,6 +86,10 @@ const commands = {
     const { outcome, output } = await tryAttack(root, race, rival, attack);
     show(`${{ broke: 'BROKEN', held: 'HELD', unproven: 'NOT PROVEN (the script crashed, ran out of time or never gave a verdict)' }[outcome]}\n\n${output.trim()}`);
   },
+  jury: () => show(startJury(projectRoot(process.cwd()), race)),
+  verdict: () => show(reachVerdict(projectRoot(process.cwd()), race)),
+  choose: () => show(chooseVersion(projectRoot(process.cwd()), race, rival)),
+  apply: () => show(applyVersion(projectRoot(process.cwd()), race, rival)),
   verify: async () => show(await verifySabotage(projectRoot(process.cwd()), race)),
   async finish() {
     const results = await finishRace(projectRoot(process.cwd()), race, { timeoutMs });

@@ -1,5 +1,6 @@
-import { loadRace, readEvents, readResults, readMap, readUsage, SABOTEUR } from './race.mjs';
-import { readSabotage } from './sabotage.mjs';
+import { loadRace, readEvents, readResults, readMap, readUsage, SABOTEUR, JURORS } from './race.mjs';
+import { readSabotage, readVersions } from './sabotage.mjs';
+import { readVerdictFile } from './jury.mjs';
 
 const number = (n) => n.toLocaleString('en-US');
 const ORIGINALS = {
@@ -60,7 +61,11 @@ function byRival(rivals, first, cellsOf) {
 
 const OUTCOMES = { broke: 'BROKE', held: 'held', unproven: 'not proven', 'not tried': 'not tried' };
 
-function sabotageSection(race, sabotage, folder) {
+// Once the jury has ruled, its word replaces the Saboteur's.
+const rulingOn = (verdict, attack, rivalId) => verdict?.rulings.find((r) => r.attack === attack.name && r.rival === rivalId);
+const dismissed = (verdict, attack, rivalId) => rulingOn(verdict, attack, rivalId)?.ruling === 'dismissed';
+
+function sabotageSection(race, sabotage, verdict, folder) {
   const out = ['WHAT THE SABOTEUR FOUND', ''];
   // An attack that never worked on anyone says nothing about anyone.
   const useful = sabotage.attacks.filter((a) => Object.values(a.results).some((r) => ['broke', 'held'].includes(r.outcome)));
@@ -71,14 +76,16 @@ function sabotageSection(race, sabotage, folder) {
   if (mixed.length) {
     out.push(...byRival(rivals, mixed.map((item) => ({ head: item.title, item })), (attack, r) => {
       const { outcome } = attack.results[r.id];
-      return outcome === 'broke' ? `BROKE (${attack.severity})` : OUTCOMES[outcome];
+      if (outcome !== 'broke') return OUTCOMES[outcome];
+      if (dismissed(verdict, attack, r.id)) return 'held (jury threw the break out)';
+      return `BROKE (${rulingOn(verdict, attack, r.id)?.ruling || attack.severity})`;
     }));
   } else {
     out.push('Nothing broke. Every version survived every attack.', '');
   }
   if (survived.length) out.push(`${mixed.length ? 'Everyone survived' : 'What it tried'}:`, ...survived.map((a) => `  - ${a.title}`), '');
   for (const attack of useful) {
-    const broke = rivals.filter((r) => attack.results[r.id].outcome === 'broke');
+    const broke = rivals.filter((r) => attack.results[r.id].outcome === 'broke' && !dismissed(verdict, attack, r.id));
     if (!broke.length) continue;
     out.push(`${attack.title}`, `  Should: ${attack.expected}`, `  Because: ${attack.because}`);
     for (const r of broke) out.push(`  ${r.name}: ${attack.results[r.id].saw || 'broke'}`);
@@ -87,9 +94,64 @@ function sabotageSection(race, sabotage, folder) {
   for (const s of sabotage.skipped) out.push(`${race.rivals.find((r) => r.id === s.id).name} was not attacked: ${s.reason}.`);
   const failed = sabotage.attacks.length - useful.length;
   if (failed) out.push(`${failed} more attack${failed === 1 ? '' : 's'} proved nothing and ${failed === 1 ? 'was' : 'were'} thrown out.`);
-  out.push(`The race ran every script twice itself, ${sabotage.box ? 'in a locked box with no internet' : 'without a locked box, because this computer has none'}. How serious each break is, is only the Saboteur's opinion.`);
+  out.push(`The race ran every script twice itself, ${sabotage.box ? 'in a locked box with no internet' : 'without a locked box, because this computer has none'}.${verdict?.rulings.length ? '' : ' How serious each break is, is only the Saboteur\'s opinion.'}`);
   const usage = readUsage(folder, SABOTEUR);
   if (usage) out.push(`The Saboteur used ${number(usage.newTokens)} new tokens, plus ${number(usage.cachedTokens)} re-read from cache.`);
+  out.push('');
+  return out;
+}
+
+const nameIn = (race, rivalId) => race.rivals.find((r) => r.id === rivalId).name;
+
+// Both jurors often make the same point. Say it once, and say that both did.
+export function mergePoints(jurors, rivalId) {
+  const merged = [];
+  const near = (a, b) => {
+    const [fileA, lineA] = a.split(/:(?=[^:]*$)/);
+    const [fileB, lineB] = b.split(/:(?=[^:]*$)/);
+    return a === b || (fileA === fileB && Math.abs(Number(lineA) - Number(lineB)) <= 2);
+  };
+  jurors.forEach((juror, seat) => {
+    for (const point of juror.points.filter((p) => p.rival === rivalId)) {
+      const twin = merged.find((m) => m.side === point.side && m.seat !== seat && !m.both && m.cite !== 'tests' && near(m.cite, point.cite));
+      if (twin) twin.both = true;
+      else merged.push({ ...point, seat });
+    }
+  });
+  const rank = (p) => (p.side === 'for' ? 0 : 2) + (p.both ? 0 : 1);
+  return merged.sort((a, b) => rank(a) - rank(b));
+}
+
+function jurySection(race, verdict, folder, attacked) {
+  const out = ['THE JURY', ''];
+  if (!attacked) out.push('Nobody attacked these versions, so the jury had only the code and the tests to go on.', '');
+  for (const r of verdict.ruledOut) out.push(`RULED OUT: ${nameIn(race, r.id)}, because ${r.reason}.`);
+  if (verdict.ruledOut.length) out.push('');
+
+  if (verdict.recommended) {
+    const { id, margin } = verdict.recommended;
+    const how = { clear: 'Both jurors agreed, and neither thought it was close.', close: verdict.jurors.length > 1 ? 'Both jurors picked it, but it was close.' : 'Only one juror gave a verdict, so take this as one opinion.', 'only one left': 'It is the only one left standing.' }[margin];
+    out.push(`THE JURY RECOMMENDS: ${nameIn(race, id).toUpperCase()}`, `  ${how}`, '');
+  } else if (verdict.split.length) {
+    out.push(`THE JURY IS SPLIT between ${verdict.split.map((s) => nameIn(race, s)).join(' and ')}.`, '');
+  } else {
+    out.push('THE JURY RECOMMENDS NONE OF THEM. Every version has a serious problem.', '');
+  }
+
+  verdict.jurors.forEach((j, i) => out.push(`Juror ${i + 1} ranked them: ${j.ranking.map((r) => nameIn(race, r)).join(', ')}.`, `  "${j.why}"`));
+  if (verdict.jurors.length) out.push('');
+  for (const rival of race.rivals) {
+    const points = mergePoints(verdict.jurors, rival.id);
+    if (!points.length) continue;
+    out.push(rival.name, ...points.map((p) => `  ${p.side === 'for' ? '+' : '-'} ${p.point} [${p.cite}]${p.both ? ' (both jurors)' : ''}`), '');
+  }
+  const doubts = verdict.rulings.filter((r) => r.ruling === 'dismissed' || !r.agreed);
+  if (doubts.length) {
+    out.push('On the breaks:', ...doubts.map((r) => `  ${r.title}, against ${nameIn(race, r.rival)}: ${r.ruling === 'dismissed' ? 'thrown out' : r.ruling}${r.agreed ? '' : ' (the jurors disagreed, so the milder ruling counts)'}. ${r.why}`), '');
+  }
+  if (verdict.jurors.length) out.push('The jurors worked separately, without names, and read the versions in opposite orders. They are AI too, so this is advice. The choice is yours.');
+  const usage = JURORS.map((j) => readUsage(folder, j)).filter(Boolean);
+  if (usage.length) out.push(`The jury used ${number(usage.reduce((n, u) => n + u.newTokens, 0))} new tokens, plus ${number(usage.reduce((n, u) => n + u.cachedTokens, 0))} re-read from cache.`);
   out.push('');
   return out;
 }
@@ -114,7 +176,9 @@ export function report(root, id) {
   }
 
   const sabotage = readSabotage(race.folder);
-  if (sabotage) out.push(...sabotageSection(race, sabotage, race.folder));
+  const verdict = readVerdictFile(race.folder);
+  if (sabotage) out.push(...sabotageSection(race, sabotage, verdict, race.folder));
+  if (verdict) out.push(...jurySection(race, verdict, race.folder, Boolean(sabotage)));
 
   const map = readMap(race.folder);
   if (map) {
@@ -123,7 +187,8 @@ export function report(root, id) {
     const cell = (row, r) => {
       const mine = row.cells[r.id];
       if (!mine) return '(not logged)';
-      return mine.brokenBy ? `${mine.label}\n^ saboteur got in: ${mine.brokenBy.map((name) => name.replaceAll('-', ' ')).join(', ')}` : mine.label;
+      const real = (mine.brokenBy || []).filter((name) => !dismissed(verdict, { name }, r.id));
+      return real.length ? `${mine.label}\n^ saboteur got in: ${real.map((name) => name.replaceAll('-', ' ')).join(', ')}` : mine.label;
     };
     if (splits.length) out.push(...byRival(race.rivals, splits, cell));
     else out.push('They didn’t. All rivals made the same choices, which suggests the task has one obvious answer.', '');
@@ -137,7 +202,10 @@ export function report(root, id) {
   const said = readEvents(race.folder).filter((e) => e.type === 'say');
   if (said.length) {
     out.push('OVERHEARD', '');
-    for (const e of said) out.push(`  ${race.rivals.find((r) => r.id === e.rival)?.name || 'The Saboteur'}: "${e.text}"`);
+    const speaker = (e) => race.rivals.find((r) => r.id === e.rival)?.name || (e.rival === SABOTEUR ? 'The Saboteur' : 'A juror');
+    for (const e of said) out.push(`  ${speaker(e)}: "${e.text}"`);
+    const letters = readVersions(race.folder)?.letters;
+    if (letters && said.some((e) => e.rival === SABOTEUR)) out.push('', `  (To the Saboteur, ${Object.entries(letters).map(([letter, rivalId]) => `${letter} was ${nameIn(race, rivalId).replace(/^The /, 'the ')}`).join(', ')}.)`);
     out.push('');
   }
 

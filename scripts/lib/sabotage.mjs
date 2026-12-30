@@ -3,13 +3,13 @@
 // what was proven.
 import fs from 'node:fs';
 import path from 'node:path';
-import { randomInt } from 'node:crypto';
-import { git, runGit } from './git.mjs';
+import { git } from './git.mjs';
 import { findBox, runBoxed } from './box.mjs';
-import { loadRace, readResults, readEvents, appendEvent, writeJson, readJson, checkLink, clean } from './race.mjs';
+import { loadRace, readResults, readEvents, appendEvent, writeJson, readJson, checkLink } from './race.mjs';
+import { clean } from './notes.mjs';
+import { LAB, standing, shuffled, lettered, copyVersions, removeCopies } from './versions.mjs';
 import { writeSaboteurBrief } from './brief.mjs';
 
-export const LAB = '__sabotage__';
 export const ATTACK_NAME = /^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/;
 const RUNNERS = { '.mjs': 'node', '.cjs': 'node', '.js': 'node', '.ts': 'node', '.py': 'python3', '.sh': 'bash', '.rb': 'ruby', '.php': 'php' };
 
@@ -44,37 +44,19 @@ export async function startSabotage(root, id) {
   if (!results) throw new Error('Finish the race first.');
   if (readVersions(race.folder)) throw new Error('The Saboteur has already been called for this race.');
 
-  // Failing its own tests already proves a version is broken.
-  const brokenAlready = (r) => ['failed', 'timeout'].includes(r.tests.status) && race.baseline.status === 'passed';
-  const targets = results.rivals.filter((r) => r.outcome === 'built' && !brokenAlready(r)).map((r) => r.id);
-  const skipped = results.rivals.filter((r) => !targets.includes(r.id)).map((r) => ({ id: r.id, reason: r.outcome === 'built' ? 'its tests already fail' : 'it has nothing to attack' }));
+  const { targets, skipped } = standing(race, results);
   if (!targets.length) throw new Error('No version is left to attack.');
-  for (let i = targets.length - 1; i > 0; i -= 1) {
-    const j = randomInt(i + 1);
-    [targets[i], targets[j]] = [targets[j], targets[i]];
-  }
-  const letters = Object.fromEntries(targets.map((rivalId, i) => [String.fromCharCode(65 + i), rivalId]));
-
-  const made = [];
+  const letters = lettered(shuffled(targets));
+  const home = path.join(race.folder, 'arena');
+  copyVersions(root, race, letters, home);
   try {
-    const versions = [];
-    for (const [letter, rivalId] of Object.entries(letters)) {
-      const entry = race.rivals.find((r) => r.id === rivalId);
-      const tree = arenaOf(race.folder, letter);
-      git(root, ['worktree', 'add', '--detach', tree, entry.branch]);
-      made.push(tree);
-      fs.mkdirSync(path.join(tree, LAB));
-      // Packages a rival installed aren't in git, but its code needs them.
-      const packages = path.join(entry.tree, 'node_modules');
-      if (fs.existsSync(packages) && !fs.existsSync(path.join(tree, 'node_modules'))) fs.symlinkSync(packages, path.join(tree, 'node_modules'), 'junction');
-      versions.push({ letter, tree, files: results.rivals.find((r) => r.id === rivalId).files });
-    }
     const box = await findBox(race.folder);
+    const versions = Object.entries(letters).map(([letter, rivalId]) => ({ letter, tree: path.join(home, letter), files: results.rivals.find((r) => r.id === rivalId).files }));
     const brief = writeSaboteurBrief(race, versions, LAB);
     writeJson(versionsFile(race.folder), { box, letters, skipped });
     return { race: id, brief, lockedBox: box, versions: Object.keys(letters), skipped };
   } catch (error) {
-    for (const tree of made) runGit(root, ['worktree', 'remove', '--force', tree]);
+    removeCopies(root, letters, home);
     throw error;
   }
 }
@@ -155,8 +137,5 @@ export async function verifySabotage(root, id) {
 }
 
 export function removeArena(root, folder) {
-  const versions = readVersions(folder);
-  for (const letter of Object.keys(versions?.letters || {})) {
-    if (fs.existsSync(arenaOf(folder, letter))) runGit(root, ['worktree', 'remove', '--force', arenaOf(folder, letter)]);
-  }
+  removeCopies(root, readVersions(folder)?.letters, path.join(folder, 'arena'));
 }

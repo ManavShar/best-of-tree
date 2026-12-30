@@ -4,7 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { makeProject, write, sh, TRIO } from './helpers.mjs';
-import { startRace, finishRace, logNotes, parseNotes, saveMap, parseMap, decisionsOf, cleanRace, measuredCost, readEvents, clean } from '../scripts/lib/race.mjs';
+import { startRace, finishRace, saveMap, parseMap, decisionsOf, cleanRace, measuredCost, readEvents } from '../scripts/lib/race.mjs';
+import { logNotes, parseNotes, clean } from '../scripts/lib/notes.mjs';
 import { fingerprint, detectTestCommand, runTests, isTestFile } from '../scripts/lib/project.mjs';
 import { report, wrapCell } from '../scripts/lib/report.mjs';
 import { CLI } from '../scripts/lib/brief.mjs';
@@ -203,7 +204,7 @@ test('cost is unknown until measured, never guessed', async (t) => {
   const race = await start(root, { test: '' });
   write(race.folder, 'usage/agent-1.json', JSON.stringify({ rival: 'minimalist', newTokens: 1000, cachedTokens: 5000 }));
   await finishRace(root, race.id);
-  assert.deepEqual({ ...measuredCost(root), minutes: 0 }, { runs: 1, newTokens: 1000, cachedTokens: 5000, minutes: 0, saboteurNewTokens: null });
+  assert.deepEqual({ ...measuredCost(root), minutes: 0 }, { runs: 1, newTokens: 1000, cachedTokens: 5000, minutes: 0, saboteurNewTokens: null, juryNewTokens: null });
 });
 
 test('clean removes the copies and keeps branches unless told otherwise', async (t) => {

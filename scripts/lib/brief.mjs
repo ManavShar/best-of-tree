@@ -143,3 +143,66 @@ The reply lists any script still missing.
 `);
   return file;
 }
+
+export function writeJurorBrief(race, juror, versions, attacks, { changes, attacked }) {
+  const file = path.join(path.dirname(race.rivals[0].brief), `${juror}.md`);
+  const letters = versions.map((v) => v.letter);
+  const tests = (r) => ({ passed: 'pass', failed: 'fail, as they did before the race', timeout: 'did not finish, as before the race', none: 'were not run' })[r.tests.status];
+  const originals = (r) => (!r.changedTests.length ? 'It left the existing tests alone.' : `It edited existing tests (${r.changedTests.join(', ')}). The original versions ${{ passed: 'still pass', failed: '**fail** on its code', timeout: 'did not finish', none: 'could not be run' }[r.originalTests]}.`);
+  const list = versions.map(({ letter, tree, result }) => `## Version ${letter}\n\n- Folder: \`${tree}\`\n- Everything it changed: \`${path.join(tree, changes)}\`\n- ${result.files.length} file(s), +${result.added} -${result.removed} lines\n- Its tests ${tests(result)}. ${originals(result)}`).join('\n\n');
+  const broke = attacks.filter((a) => a.broke.length);
+  const survived = attacks.filter((a) => !a.broke.length && a.held.length);
+  const cases = broke.map((a) => `## ${a.name}: ${a.title}
+
+- The Saboteur expected: ${a.expected}
+- Its reason: ${a.because}
+- It called this: ${a.severity}
+${a.broke.map((b) => `- **Broke version ${b.letter}**: ${b.saw || 'no detail'} (script: \`${b.file}\`)`).join('\n')}
+${a.held.length ? `- Held: ${a.held.map((h) => `version ${h.letter}`).join(', ')}` : '- No version held.'}`).join('\n\n');
+
+  const attackText = !attacked
+    ? 'Nobody attacked these versions. Judge them on the code and the tests.'
+    : `${cases || 'Nothing broke any version.'}${survived.length ? `\n\nEvery version it was tried on survived: ${survived.map((a) => `\`${a.name}\` (${a.title})`).join(', ')}.` : ''}\n\nThe race ran each script twice, with the same result both times.`;
+  const [b] = broke;
+  const example = [
+    b && `{"type":"ruling","attack":"${b.name}","versions":"${b.broke.map((x) => x.letter).join(',')}","ruling":"serious","why":"..."}`,
+    `{"type":"point","version":"${letters[0]}","side":"for","point":"...","cite":"src/file.js:31"}`,
+    `{"type":"point","version":"${letters.at(-1)}","side":"against","point":"...","cite":"${b ? `attack:${b.name}` : 'tests'}"}`,
+    `{"type":"verdict","ranking":"${letters.join(',')}","margin":"close","why":"..."}`,
+    '{"type":"say","text":"..."}',
+  ].filter(Boolean).join('\n');
+
+  fs.writeFileSync(file, `# Your brief
+
+${letters.length} developers did this task separately. You don't know who wrote which version.
+
+<task>
+${race.task}
+</task>
+
+Read the versions in this order: ${letters.join(', ')}.
+
+${list}
+
+# The Saboteur's attacks
+
+${attackText}
+
+# How to log
+
+One JSON object per line, exactly in this shape and on its own:
+
+\`\`\`bash
+${logCommand(race, juror)} <<'NOTES'
+${example}
+NOTES
+\`\`\`
+
+- \`ruling\`: serious, minor or dismissed. ${b ? 'Every version that an attack broke needs one.' : 'You have none to make.'}
+- \`cite\`: a line in that version (\`path:line\`), an attack (\`attack:name\`) or \`tests\`. The race checks that it exists.
+- \`ranking\`: every version, best first. \`margin\`: clear or close.
+
+The reply lists anything you still have to do.
+`);
+  return file;
+}

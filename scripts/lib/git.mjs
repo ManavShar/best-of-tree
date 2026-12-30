@@ -17,14 +17,14 @@ export function runGit(cwd, args) {
   // The project's own git hooks must not fire for our throwaway copies.
   const result = spawnSync('git', ['-c', `core.hooksPath=${devNull}`, ...args], {
     cwd,
-    encoding: 'utf8',
     maxBuffer: 64 * 1024 * 1024,
     env: cleanEnv({ GIT_TERMINAL_PROMPT: '0' }),
   });
   return {
     ok: result.status === 0,
-    stdout: result.stdout || '',
-    stderr: result.stderr || (result.error ? result.error.message : ''),
+    raw: result.stdout || Buffer.alloc(0),
+    stdout: result.stdout?.toString('utf8') || '',
+    stderr: result.stderr?.toString('utf8') || (result.error ? result.error.message : ''),
   };
 }
 
