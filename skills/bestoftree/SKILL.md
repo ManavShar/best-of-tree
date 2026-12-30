@@ -25,7 +25,7 @@ Run `BOT cast`. Look briefly at the project, then pick the three rivals most lik
 
 - If the user named rivals, use those. If they named fewer than three, suggest who completes the set.
 - Otherwise ask with AskUserQuestion. Offer your three first, with one line on what they are likely to disagree about here; then a different three; then "I'll choose". If they want to choose, list all eight across two multi-select questions. Any number from three to eight can race.
-- Say what it will cost. If `costPerRival` has numbers, use them: "about X new tokens per rival, measured over N runs here". Add `saboteurNewTokens` if it is there. If `costPerRival` is null, say that nobody has raced here yet, so the cost isn't known: each rival costs about as much as doing the task once, and the Saboteur costs about as much as one or two more.
+- Say what it will cost. If `costPerRival` has numbers, use them: "about X new tokens per rival, measured over N runs here". Add `saboteurNewTokens` if it is there. If `costPerRival` is null, say that nobody has raced here yet, so the cost isn't known: each rival costs about as much as doing the task once, and the Saboteur costs about as much as three more rivals.
 - If you can't ask questions in this session, use your suggested three and say so.
 
 ## 3. Start
@@ -86,7 +86,7 @@ ROWS
 - Each line is `split` (they chose differently) or `agree` (they chose the same), then the question, then each rival's decision id and a label. Check the code when you aren't sure.
 - Labels are 40 characters at most and say what was chosen.
 - **Link breaks to the choices that let them in.** Add `!` and the attack's name after the label, as in the first example. Several are fine: `nothing !one !two`. Only do this when that choice really caused that break, and only for attacks whose result was `broke`. This is the most useful part of the map.
-- Leave a rival out of a row if it logged nothing on that question. Never guess on its behalf.
+- Leave a rival out of a row if it logged nothing on that question. Never guess on its behalf. If its code clearly does something different from an `agree` row, say so in the report.
 - Three to six rows. Put the split that changes the result most first.
 - If the rivals barely disagreed, say so. "This task has one obvious answer" is a real finding.
 

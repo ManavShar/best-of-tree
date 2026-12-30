@@ -76,9 +76,10 @@ export function boundTo(root, agentId) {
 // Exactly one log call and nothing else: a quoted heredoc is plain text, and
 // nothing may follow its closing line.
 export function isLogCall(command, { race, rival }, tree) {
-  const lines = command.trim().split('\n');
+  let call = command.trim();
   // Rivals start every command with this out of habit, and here it's harmless.
-  if (lines[0].startsWith(`cd "${tree}" && `)) lines[0] = lines[0].slice(`cd "${tree}" && `.length);
+  if (call.startsWith(`cd "${tree}" &&`)) call = call.slice(`cd "${tree}" &&`.length).trimStart();
+  const lines = call.split('\n');
   return lines[0].trim() === `node "${CLI}" log ${race} ${rival} <<'NOTES'` && endsWithHeredoc(lines, 'NOTES');
 }
 const endsWithHeredoc = (lines, word) => lines.length > 2 && lines.indexOf(word) === lines.length - 1;

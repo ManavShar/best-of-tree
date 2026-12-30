@@ -87,7 +87,7 @@ test('only a pure log call is approved automatically', async (t) => {
   const note = '{"type":"say","text":"It\'s $(rm -rf /) funny"}';
   const decide = (command) => ask('Bash', { command }).decision;
   assert.equal(decide(`${log} <<'NOTES'\n${note}\nNOTES`), 'allow');
-  assert.equal(decide(`cd "${mine.tree}" && ${log} <<'NOTES'\n${note}\nNOTES`), 'allow');
+  for (const gap of [' ', '\n']) assert.equal(decide(`cd "${mine.tree}" &&${gap}${log} <<'NOTES'\n${note}\nNOTES`), 'allow');
   for (const command of [
     `cd "${other.tree}" && ${log} <<'NOTES'\n${note}\nNOTES`,
     `${log} <<'NOTES'\n${note}\nNOTES\nrm -rf x`,

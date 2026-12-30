@@ -170,10 +170,12 @@ test('the map only accepts decisions that were really logged', async (t) => {
   assert.throws(() => saveMap(root, race.id, row({ minimalist: { decision: 'minimalist#1' }, paranoid: { decision: 'paranoid#9' } })), /not a logged decision/);
   assert.throws(() => saveMap(root, race.id, row({ minimalist: { decision: 'paranoid#1' }, paranoid: { decision: 'paranoid#1' } })), /doesn't belong/);
   assert.throws(() => saveMap(root, race.id, row({ minimalist: { decision: 'minimalist#1' } })), /at least two/);
-  saveMap(root, race.id, row({ minimalist: { decision: 'minimalist#1' }, paranoid: { decision: 'paranoid#1', label: 'database' } }));
+  const cells = { minimalist: { decision: 'minimalist#1' }, paranoid: { decision: 'paranoid#1', label: 'database' } };
+  saveMap(root, race.id, [...row(cells), { question: 'Same?', result: 'agree', cells }]);
   await finishRace(root, race.id);
   const text = report(root, race.id);
   assert.match(text, /a cookie\s+database\s+\(not logged\)/);
+  assert.match(text, /- Same\? a cookie \(not logged by The Speedrunner\)/, 'silence is not agreement');
 });
 
 test('adding to an existing test file, or deleting one, is judged by the original tests', async (t) => {

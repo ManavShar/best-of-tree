@@ -12,20 +12,24 @@ Best of Tree is a [Claude Code](https://code.claude.com) plugin that shows you. 
 
 Task: *add discount codes to the cart: percentage and fixed-amount codes*, on a 20-line shopping cart.
 
-|  | Minimalist | Paranoid | Architect |
+|  | Minimalist | Speedrunner | Paranoid |
 |---|---|---|---|
-| **Where do valid codes come from?** | The caller passes the discount itself | The caller passes a list, checked on use | The caller passes a lookup function |
-| **What does a second code do?** | Replaces the first | Refused until the first is removed | Replaces the first |
-| **When is it calculated?** | On every total | On every total | On every total |
-| **Size** | +38 lines | +162 lines | +154 lines |
+| **Who checks that a code makes sense?** | Nobody<br>⚡ *a coupon worth minus five dollars* | The cart checks its type and sign<br>⚡ *4.99 cents off* | The whole list is checked up front |
+| **What does a second code do?** | Replaces the first | Replaces the first | Refused until the first is removed |
+| **When does the total stop at zero?** | Always, even with no code<br>⚡ *a returned mug* | Only with a code | Only the discount is capped |
+| **Size, with tests** | +45 lines | +46 lines | +175 lines |
 
-All three passed the tests. They also disagreed about money: 10% off a 155-cent pen came to 139 cents in two versions and 140 in the other. One prompt would have picked one of those for you without a word.
+⚡ marks where the Saboteur got in, and through which decision. All three versions passed their tests.
+
+So: four times the code, or a coupon that raises the price if somebody mistypes it. That's a real choice, and now you get to make it. A single prompt would have picked for you without a word.
 
 Overheard along the way:
 
-> **The Minimalist:** "The Paranoid hasn't started yet. Presumably still reading the threat model for a mug and a pen."
+> **The Speedrunner:** "The Paranoid hasn't started. I assume they're checking the starting line for tripwires."
 >
-> **The Architect:** "The shop sells a mug and a pen. I have given it a sovereign discount authority with two founding member states."
+> **The Paranoid:** "I typed a hundred thousand x's into the discount box. Somewhere there is a customer who would call that a Thursday."
+>
+> **The Saboteur:** "I used a coupon in B's shop. My 900 cent mug now costs 1400. I have never felt so valued as a customer."
 
 ## Install
 
@@ -87,9 +91,9 @@ It has no shell. Its scripts run in a **locked box**: they can write only inside
 
 ## What it costs
 
-A race uses your normal Claude Code plan or API key. Each rival does the whole task, so three rivals cost **at least three times** what doing it once would, plus the Saboteur and the coordination.
+A race uses your normal Claude Code plan or API key. Each rival does the whole task, and the Saboteur has to read and attack every version. **Expect a race with three rivals to cost about six times** what doing the task once would.
 
-In the race above, each rival used 17,000 to 20,000 new tokens and re-read 60,000 to 83,000 from cache. That was a tiny project, so expect more on yours. After your first race, Best of Tree shows the average measured in your own project before you start.
+In the race above, each rival used 14,000 to 18,000 new tokens and the Saboteur used 40,000, plus tokens re-read from cache. That was a tiny project, so expect more on yours. After your first race, Best of Tree shows the average measured in your own project before you start.
 
 It isn't worth it for a typo, and it will tell you so.
 

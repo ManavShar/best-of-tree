@@ -128,7 +128,10 @@ export function report(root, id) {
     if (splits.length) out.push(...byRival(race.rivals, splits, cell));
     else out.push('They didn’t. All rivals made the same choices, which suggests the task has one obvious answer.', '');
     const agreed = map.filter((r) => r.result === 'agree');
-    if (agreed.length) out.push('Where they agreed:', ...agreed.map((r) => `  - ${r.question} ${Object.values(r.cells)[0].label}`), '');
+    if (agreed.length) out.push('Where they agreed:', ...agreed.map((r) => {
+      const silent = race.rivals.filter((rival) => !r.cells[rival.id]).map((rival) => rival.name);
+      return `  - ${r.question} ${Object.values(r.cells)[0].label}${silent.length ? ` (not logged by ${silent.join(', ')})` : ''}`;
+    }), '');
   }
 
   const said = readEvents(race.folder).filter((e) => e.type === 'say');
