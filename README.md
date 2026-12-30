@@ -8,7 +8,7 @@ Best of Tree is a [Claude Code](https://code.claude.com) plugin that shows you. 
 
 ![A race on the live page. Attacks strike from below, one tree branch loses its leaves, another blossoms, and the branches rearrange around the decisions that split them.](docs/reveal.webp)
 
-> **Early days.** Races, the live page, decision maps, the Saboteur and the Jury work today. Hybrids, bets and shareable replays are [next](#whats-next).
+> **Early days.** Races, the live page, decision maps, the Saboteur, the Jury and betting work today. Hybrids and shareable replays are [next](#whats-next).
 
 ## A real race
 
@@ -80,7 +80,7 @@ Click any decision, attack or juror for the full story. Pick the look you like, 
 | ![Glowing tree](docs/tree.webp)<br>**Glowing tree** | ![Space](docs/space.webp)<br>**Space** |
 | ![Transit map](docs/transit.webp)<br>**Transit map** | ![Ink on paper](docs/ink.webp)<br>**Ink on paper** |
 
-**See it before you spend anything.** This plays a real recorded race in about a minute:
+**See it before you spend anything.** This plays a real recorded race in about a minute, and lets you bet on it:
 
 ```
 /bestoftree demo
@@ -88,7 +88,7 @@ Click any decision, attack or juror for the full story. Pick the look you like, 
 
 - The page can't change anything. You choose the winner in Claude Code.
 - It's served from your own computer, only to your own computer, at an address with a secret in it. Nothing is loaded from the internet.
-- Every finished race is also saved as a single file, which opens without Claude Code. It holds the decisions, not your code, but read it before you pass it on.
+- Every finished race is also saved as a single file, which opens without Claude Code. It holds the decisions and your bet, not your code, but read it before you pass it on.
 - **Read as text** shows the same race as plain text and tables. The page works by keyboard and respects your reduced-motion setting.
 - To stop it opening by itself, turn off "Open the race page" for this plugin in `/config`.
 
@@ -135,6 +135,23 @@ Two jurors judge the finished versions. They don't know who wrote what, and they
 
 The jurors are AI, from the same family as the rivals, so they can share the same blind spots. Read their reasons, not only their pick.
 
+## Your bets
+
+Before the answer is out, you can bet on **who the jury will pick**, and say why: it will hold up best, it's the simplest, it fits the project best, or just a gut feeling. Your acorn goes on that branch. There's nothing to win but the knowledge.
+
+That knowledge is the point. After a few races you'll see which of your reasons to trust:
+
+```
+/bestoftree my bets
+```
+
+- It doesn't slow the race. The Saboteur or the jury is already at work while you think.
+- Nothing gives the answer away. Claude won't hint, and the Saboteur's jokes wait until the attacks have been run.
+- If the jury is split and one juror agreed with you, the bet stays undecided.
+- With only a few bets, it tells you that they don't prove anything yet.
+
+Your record stays in your project, on your computer. To stop being asked, turn off "Offer a bet" in `/config`, or add "no bet" to a race.
+
 ## What it costs
 
 A race uses your normal Claude Code plan or API key. Each rival does the whole task, and the Saboteur and both jurors have to read every version. With three rivals, compared with doing the task once:
@@ -171,8 +188,8 @@ Tested on Linux and macOS. Windows is untested.
 - [x] **The Saboteur**, who tries to break every version and has to prove it
 - [x] **The Jury**, which judges without knowing who wrote what. You make the final call
 - [x] **The live page**, in four looks
+- [x] **Bets** on the jury's pick, and a record of your judgement
 - [ ] A hybrid that combines the best parts, tested like any other version
-- [ ] Bets on the outcome
 - [ ] Replays you can share, with your code left out
 - [ ] Rivals who remember, and rival packs you can add
 

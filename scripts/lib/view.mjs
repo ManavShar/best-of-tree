@@ -8,6 +8,7 @@ import { JURORS, SABOTEUR, loadRace, readEvents, readResults, readMap, readUsage
 import { readSabotage, readVersions } from './sabotage.mjs';
 import { readVerdictFile } from './jury.mjs';
 import { mergePoints } from './report.mjs';
+import { REASONS, formOf, readBet, recordOf } from './bets.mjs';
 
 // Notes are written by AI and sometimes hold a full path. Keep the end of it.
 function cleaner(root) {
@@ -38,10 +39,16 @@ export function buildView(root, id) {
   const counts = {};
   const events = [];
   let last = 0;
+  // The Saboteur's jokes give away what broke, so they wait for the results.
+  const held = [];
   for (const event of readEvents(folder)) {
     const at = Math.max(0, Date.parse(event.at) - zero);
     last = Math.max(last, at);
     const add = (more) => events.push({ at, type: event.type, ...more });
+    if (event.rival === SABOTEUR && event.type === 'say' && !events.some((e) => e.type === 'sabotage')) {
+      if (sabotage) held.push(event.text);
+      continue;
+    }
     const juror = JURORS.indexOf(event.rival) + 1;
     if (juror) {
       // A verdict ends a juror's part. What it says stays hidden until then.
@@ -53,7 +60,8 @@ export function buildView(root, id) {
       counts[event.rival] = (counts[event.rival] || 0) + 1;
       add({ id: `${event.rival}#${counts[event.rival]}`, ...pick(event, ['rival', 'question', 'choice', 'over', 'why', 'file']) });
     } else if (event.type === 'attack') add(pick(event, ['name', 'title', 'expected', 'because', 'severity']));
-    else if (['start', 'stage', 'say', 'called', 'finish', 'sabotage', 'verdict', 'map', 'choice', 'applied'].includes(event.type)) add(pick(event, ['rival', 'stage', 'text', 'who']));
+    else if (['start', 'stage', 'say', 'called', 'finish', 'sabotage', 'verdict', 'map', 'choice', 'applied', 'bets', 'bet'].includes(event.type)) add(pick(event, ['rival', 'stage', 'text', 'who', 'why']));
+    if (event.type === 'sabotage') for (const text of held.splice(0)) events.push({ at, type: 'say', rival: SABOTEUR, text });
   }
   // Races recorded before the page existed have no note of when the map came.
   if (map && !events.some((e) => e.type === 'map')) {
@@ -93,6 +101,10 @@ export function buildView(root, id) {
       points: Object.fromEntries(race.rivals.map((r) => [r.id, mergePoints(verdict.jurors, r.id).map((p) => pick(p, ['side', 'point', 'cite', 'both']))])),
       tokens: JURORS.reduce((sum, j) => sum + (readUsage(folder, j)?.newTokens || 0), 0) || null,
     },
+    bet: readBet(folder),
+    reasons: REASONS,
+    form: formOf(root, id),
+    record: recordOf(root),
     choice: choice && pick(choice, ['rival', 'juryPick', 'ruledOut']),
   };
   return cleaner(root)(view);

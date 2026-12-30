@@ -140,6 +140,15 @@ test('rivals who chose the same travel together until they differ', async (t) =>
   assert.deepEqual(order, ['minimalist', 'speedrunner', 'paranoid']);
 });
 
+test('silence is never drawn as agreement', () => {
+  const view = readDemo();
+  const row = view.map.find((r) => r.result === 'agree');
+  const label = () => layout(stateAt(view, view.events.length), { width: 1360, height: 575, up: true }).nodes.find((n) => n.kind === 'shared').label;
+  assert.equal(label(), 'cart is emptied');
+  delete row.cells.paranoid;
+  assert.equal(label(), 'cart is emptied (2 of 3 said so)');
+});
+
 test('at every moment of the demo there is something true to say and a place for everything', () => {
   const view = readDemo();
   assert.equal(pace(view).length, view.events.length);

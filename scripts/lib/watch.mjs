@@ -31,6 +31,9 @@ export const watchDemo = async ({ open }) => told(await startServer(['demo'], pr
 
 export function savePage(root, id) {
   const file = path.join(raceFolder(root, id), 'race.html');
-  fs.writeFileSync(file, renderPage(buildView(root, id), { mode: 'saved' }).html);
+  const view = buildView(root, id);
+  // This file is about one race, so it leaves out what you bet on in others.
+  view.record.bets = [];
+  fs.writeFileSync(file, renderPage(view, { mode: 'saved' }).html);
   return file;
 }

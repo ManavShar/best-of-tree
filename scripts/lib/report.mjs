@@ -1,6 +1,7 @@
 import { loadRace, readEvents, readResults, readMap, readUsage, SABOTEUR, JURORS } from './race.mjs';
 import { readSabotage, readVersions } from './sabotage.mjs';
 import { readVerdictFile } from './jury.mjs';
+import { settled, REASONS } from './bets.mjs';
 
 const number = (n) => n.toLocaleString('en-US');
 const ORIGINALS = {
@@ -179,6 +180,13 @@ export function report(root, id) {
   const verdict = readVerdictFile(race.folder);
   if (sabotage) out.push(...sabotageSection(race, sabotage, verdict, race.folder));
   if (verdict) out.push(...jurySection(race, verdict, race.folder, Boolean(sabotage)));
+
+  const bet = settled(root, id);
+  if (bet) {
+    const { record } = bet;
+    const how = { won: 'You called it.', lost: 'Not this time.', open: 'The jury left it undecided, so it doesn’t count either way.' }[bet.outcome];
+    out.push('YOUR BET', '', `${nameIn(race, bet.rival)}${bet.why ? ` ("${REASONS[bet.why]}")` : ''}. ${how}`, `Your record here: ${record.won} of ${record.of}${record.streak > 1 ? `, ${record.streak} in a row` : ''}.`, '');
+  }
 
   const map = readMap(race.folder);
   if (map) {

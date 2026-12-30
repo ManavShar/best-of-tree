@@ -7,6 +7,7 @@ import { startRace, finishRace, decisionsOf, loadRace, saveMap, parseMap, choose
 import { logNotes, parseNotes } from './lib/notes.mjs';
 import { findRoot } from './lib/guard.mjs';
 import { watchRace, watchDemo, savePage } from './lib/watch.mjs';
+import { openBets, placeBet, closeBets, recordOf, settled } from './lib/bets.mjs';
 import { startJury, reachVerdict } from './lib/jury.mjs';
 import { startSabotage, tryAttack, verifySabotage } from './lib/sabotage.mjs';
 import { report } from './lib/report.mjs';
@@ -25,6 +26,10 @@ const HELP = `Best of Tree
   sabotage <race>                        Hand the finished versions to the Saboteur, names hidden
   try <race> <version> <attack>          Run one attack script once
   verify <race>                          Run every attack twice and keep what was proven
+  bets <race>                            Open the betting and show the facts to bet on
+  bet <race> <rival|none> [--why <why>]  Bet on who the jury will recommend
+                                         (why: sturdy, simple, fits or gut)
+  record                                 Show how your bets have gone in this project
   jury <race>                            Hand the versions to two jurors, names hidden
   verdict <race>                         Turn what the jurors wrote into a recommendation
   choose <race> <rival|none>             Record which version you chose
@@ -50,6 +55,7 @@ const { values, positionals } = parseArgs({
     'ignore-uncommitted': { type: 'boolean' },
     'delete-branches': { type: 'boolean' },
     'no-open': { type: 'boolean' },
+    why: { type: 'string' },
     help: { type: 'boolean', short: 'h' },
   },
 });
@@ -91,10 +97,22 @@ const commands = {
     show(`${{ broke: 'BROKEN', held: 'HELD', unproven: 'NOT PROVEN (the script crashed, ran out of time or never gave a verdict)' }[outcome]}\n\n${output.trim()}`);
   },
   jury: () => show(startJury(projectRoot(process.cwd()), race)),
-  verdict: () => show(reachVerdict(projectRoot(process.cwd()), race)),
+  bets: () => show(openBets(projectRoot(process.cwd()), race)),
+  bet: () => show(placeBet(projectRoot(process.cwd()), race, rival, values.why)),
+  record: () => show(recordOf(projectRoot(process.cwd()))),
+  verdict() {
+    const root = projectRoot(process.cwd());
+    closeBets(root, race);
+    const verdict = reachVerdict(root, race);
+    show({ ...verdict, yourBet: settled(root, race) });
+  },
   choose: () => show(chooseVersion(projectRoot(process.cwd()), race, rival)),
   apply: () => show(applyVersion(projectRoot(process.cwd()), race, rival)),
-  verify: async () => show(await verifySabotage(projectRoot(process.cwd()), race)),
+  async verify() {
+    const root = projectRoot(process.cwd());
+    closeBets(root, race);
+    show(await verifySabotage(root, race));
+  },
   async finish() {
     const results = await finishRace(projectRoot(process.cwd()), race, { timeoutMs });
     show({ ...results, rivals: results.rivals.map(({ tests, ...r }) => ({ ...r, tests: { ...tests, tail: tests.status === 'passed' ? undefined : tests.tail?.slice(-1500) } })) });

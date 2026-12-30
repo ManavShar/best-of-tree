@@ -1,7 +1,7 @@
 ---
 name: bestoftree
 description: Race three or more rival developers with different beliefs on one coding task, each in a separate copy of the project, optionally let a saboteur try to break every version, have a blind jury recommend one, and show where their decisions split and what each one led to. Use only when the user asks for a Best of Tree race or types /bestoftree.
-argument-hint: '"<task>" [with minimalist, paranoid, gambler] [with|no saboteur] | demo | last race'
+argument-hint: '"<task>" [with minimalist, paranoid, gambler] [with|no saboteur] [no bet] | demo | last race | my bets'
 disable-model-invocation: true
 ---
 
@@ -17,6 +17,8 @@ In every command below, `BOT` stands for `node "${CLAUDE_PLUGIN_ROOT}/scripts/be
 
 - **`demo`**: run `BOT demo`, say in a sentence that it plays a real recorded race in about a minute, and stop.
 - **An earlier race** ("the last race", "show me the login race"): run `BOT list`, pick the match, run `BOT watch <race>`, and stop. If the page can't open here, run `BOT report <race>` instead.
+
+- **`my bets`**: run `BOT record` and sum it up in a few plain sentences: how many they called, the current streak, and which reasons they can trust. Under five bets, say it's too early to tell. Then stop.
 
 After `demo` or `watch`, look at `opened` and `note` in the answer. If `opened` is false because no browser could be opened, don't promise the user that the link works.
 
@@ -70,34 +72,52 @@ Add nothing else. Extra hints for one rival would make the race unfair. Then wai
 
 Run `BOT finish <race>`. It saves each version on its own branch and runs the tests itself. Allow up to 10 minutes. Trust these test results over anything a rival said.
 
-## 6. Send in the Saboteur
+## 6. Send in the Saboteur, and take the bet
 
-Only if the user wanted it. Otherwise go straight to the jury.
+Only if the user wanted the Saboteur. Otherwise go to the jury, and take the bet there.
 
 Run `BOT sabotage <race>`. It copies the finished versions, hides who wrote them, and leaves out any that already fail their tests.
 
 - If `lockedBox` is null, tell the user before going on: attack scripts would run with their normal permissions, and Claude Code will ask about each one. On Linux they can install a locked box first with their package manager (`bubblewrap`). Ask whether to go on or skip the Saboteur.
 - If it says no version is left to attack, tell the user and go on to the jury.
 
-Then start one agent with `subagent_type: "best-of-tree:saboteur"`, the description "The Saboteur goes to work", and exactly this prompt, using the brief path it gave you:
+Then start one agent **in the background** with `subagent_type: "best-of-tree:saboteur"`, the description "The Saboteur goes to work", and exactly this prompt, using the brief path it gave you:
 
 ```
 Read your brief and do your worst: <brief path>
 ```
 
-Don't tell it whose version is whose, or what you think of them. When it has finished, run `BOT verify <race>`. That runs every attack twice on every version and keeps only what repeats. Trust that result over anything the Saboteur said.
+Don't tell it whose version is whose, or what you think of them.
+
+While it works, [take the bet](#taking-the-bet). When the user has answered **and** the Saboteur has finished, run `BOT verify <race>`. That runs every attack twice on every version and keeps only what repeats. Trust that result over anything the Saboteur said.
 
 ## 7. Call the jury
 
 Run `BOT jury <race>`. It gives two jurors their own copies, without names and in opposite orders. If it returns no jurors, skip to the map.
 
-Start both **in one message**, each with `subagent_type: "best-of-tree:juror"`, the description "Juror 1 reads the evidence" (or 2), and exactly this prompt:
+Start both **in one message**, in the background, each with `subagent_type: "best-of-tree:juror"`, the description "Juror 1 reads the evidence" (or 2), and exactly this prompt:
 
 ```
 Read your brief and judge the versions: <that juror's brief path>
 ```
 
-Don't share your own opinion, the names, or anything one juror said with the other. When both have finished, run `BOT verdict <race>`. It combines their rulings and rankings. A version is ruled out if its tests fail, or if both jurors call a proven break serious. You can't change the verdict.
+Don't share your own opinion, the names, or anything one juror said with the other. If the Saboteur didn't take part, [take the bet](#taking-the-bet) while they read. When both have finished and any bet has been answered, run `BOT verdict <race>`. It combines their rulings and rankings. A version is ruled out if its tests fail, or if both jurors call a proven break serious. You can't change the verdict.
+
+## Taking the bet
+
+The user bets on **who the jury will recommend**, before anything gives it away. Nothing is staked. It's a way to find out how good their judgement is.
+
+Don't offer a bet if the user said "no bet", if you can't ask questions here, or if their setting for it is off. The setting is: **${user_config.betting}**.
+
+1. Run `BOT bets <race>` for the facts.
+2. Ask with one AskUserQuestion call:
+   - **"Who will the jury pick?"** One option per rival, in the order given, then "No bet". In each description, give plain facts: the tests, the size, the one decision that says most about this version, and `juriesHere`. With more than three rivals, offer the first three and "No bet", and name the others in the question so they can be typed in.
+   - **"What makes you think so?"** The four `reasons`, in the order given.
+3. Run `BOT bet <race> <rival> --why <reason key>`, or `BOT bet <race> none`.
+
+If they already named their bet in the request, run `BOT bets <race>` and place it without asking.
+
+**Stay neutral.** Don't say which one you would back, don't hint at weaknesses, and don't pass on anything the Saboteur or a juror has told you. If they ask for advice, tell them the bet only means something if it's their own.
 
 ## 8. Draw the map
 
@@ -128,6 +148,7 @@ Run `BOT report <race>`. It prints everything and saves the race's page as one f
 Either way, cover this in plain words:
 
 - what the jury recommends and the main reason, or why it couldn't
+- **their bet**, if `verdict` returned `yourBet`: whether they called it, and the streak if it's longer than one. Then the useful part, in a sentence: which logged decision justified their reason, or should have tipped them off. Teach, don't tease.
 - the one split that matters most, what each side gains and gives up, and what the Saboteur did to it
 - anything the user should be wary of: failing tests, original tests that no longer pass, an unfinished version, or a reason to doubt the jury
 

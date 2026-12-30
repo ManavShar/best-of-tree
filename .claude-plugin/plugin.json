@@ -1,6 +1,6 @@
 {
   "name": "best-of-tree",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Give Claude Code one task. Rival developers with different beliefs each build it, and you see where their decisions split and what each one led to.",
   "author": {
     "name": "Best of Tree contributors"
@@ -20,6 +20,12 @@
       "type": "boolean",
       "title": "Open the race page",
       "description": "Open a page in your browser that shows the race as it happens. Turn this off to get only the link.",
+      "default": true
+    },
+    "betting": {
+      "type": "boolean",
+      "title": "Offer a bet",
+      "description": "Ask who you think the jury will pick, and keep a record of how good your judgement is.",
       "default": true
     }
   }

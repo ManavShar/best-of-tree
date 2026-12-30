@@ -254,6 +254,10 @@
    "type": "finish"
   },
   {
+   "at": 63852,
+   "type": "bets"
+  },
+  {
    "at": 105928,
    "type": "stage",
    "rival": "saboteur",
@@ -330,24 +334,6 @@
   },
   {
    "at": 174789,
-   "type": "say",
-   "rival": "saboteur",
-   "text": "Version B, I paid for a mug with minus six pens. Total: 0. You also wrote down that you now own 26 pens."
-  },
-  {
-   "at": 174789,
-   "type": "say",
-   "rival": "saboteur",
-   "text": "I left the quantity box blank and B now stocks NaN mugs. I then ordered a thousand of them, and B said yes."
-  },
-  {
-   "at": 174789,
-   "type": "say",
-   "rival": "saboteur",
-   "text": "Version A refused my negative pens, my blank box and my priceless hat. I had to become product number 101 to get anywhere. Well played."
-  },
-  {
-   "at": 174789,
    "type": "stage",
    "rival": "saboteur",
    "stage": "done"
@@ -355,6 +341,24 @@
   {
    "at": 184035,
    "type": "sabotage"
+  },
+  {
+   "at": 184035,
+   "type": "say",
+   "rival": "saboteur",
+   "text": "Version B, I paid for a mug with minus six pens. Total: 0. You also wrote down that you now own 26 pens."
+  },
+  {
+   "at": 184035,
+   "type": "say",
+   "rival": "saboteur",
+   "text": "I left the quantity box blank and B now stocks NaN mugs. I then ordered a thousand of them, and B said yes."
+  },
+  {
+   "at": 184035,
+   "type": "say",
+   "rival": "saboteur",
+   "text": "Version A refused my negative pens, my blank box and my priceless hat. I had to become product number 101 to get anywhere. Well played."
   },
   {
    "at": 217089,
@@ -912,5 +916,14 @@
   },
   "tokens": 47122
  },
- "choice": null
+ "choice": null,
+ "bet": null,
+ "form": {},
+ "record": null,
+ "reasons": {
+  "sturdy": "It will hold up best",
+  "simple": "It is the simplest",
+  "fits": "It fits the project best",
+  "gut": "Gut feeling"
+ }
 }

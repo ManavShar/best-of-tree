@@ -4,6 +4,14 @@
 export const bare = (name) => name.replace(/^The /, 'the ');
 export const list = (words) => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`);
 
+// A split jury, or one that recommends nobody, leaves a bet undecided, unless
+// your version was ruled out or neither juror wanted it.
+export function outcomeOf(verdict, rivalId) {
+  if (verdict.recommended) return verdict.recommended.id === rivalId ? 'won' : 'lost';
+  if (verdict.ruledOut.some((r) => r.id === rivalId)) return 'lost';
+  return verdict.split.length && !verdict.split.includes(rivalId) ? 'lost' : 'open';
+}
+
 // The race after its first `count` events.
 export function stateAt(view, count) {
   const seen = view.events.slice(0, count);
@@ -42,6 +50,8 @@ export function stateAt(view, count) {
   for (const e of seen) if (e.type === 'attack') attacks.set(e.name, { ...e, results: null });
   if (struck) for (const a of view.sabotage.attacks) attacks.set(a.name, a);
 
+  const bet = seen.find((e) => e.type === 'bet');
+
   let phase = 'race';
   if (finished) phase = 'collected';
   if (finished && attacking) phase = struck ? 'collected' : 'sabotage';
@@ -60,6 +70,8 @@ export function stateAt(view, count) {
     decided: seen.filter((e) => e.type === 'decided').map((e) => e.juror),
     map: mapped ? view.map : null,
     says: seen.filter((e) => e.type === 'say'),
+    betting: has('bets') && !bet && !struck && !judged,
+    bet: bet?.rival ? { rival: bet.rival, why: bet.why, outcome: judged ? outcomeOf(view.verdict, bet.rival) : null } : null,
     chosen: has('choice') ? view.choice : null,
     since: seen.filter((e) => e.type !== 'say').at(-1)?.at ?? 0,
     complete: count >= view.events.length,
@@ -72,6 +84,7 @@ export function nowLine(view, state) {
     const out = state.rivals.filter((r) => r.out);
     return out.length ? `First, the evidence. ${list(out.map((r) => bare(r.name))).replace(/^t/, 'T')} ${out.length > 1 ? 'are' : 'is'} ruled out.` : 'First, the evidence. Nobody is ruled out.';
   }
+  if (state.betting) return 'Who will the jury pick?';
   const names = (list_) => list(list_.map((r) => bare(r.name)));
   const start = (text) => text.replace(/^t/, 'T');
   if (state.chosen) return state.chosen.rival ? `You chose ${bare(view.rivals.find((r) => r.id === state.chosen.rival).name)}.` : 'You chose none of them.';
@@ -105,6 +118,7 @@ export function pace(view) {
     if (event.type === 'say') wait = Math.max(wait, reading);
     if (['finish', 'sabotage', 'called'].includes(event.type)) wait = Math.max(1500, reading);
     if (event.type === 'verdict') wait = Math.max(1800, reading);
+    if (event.type === 'bet') wait = 3200;
     if (event.type === 'map') wait = view.verdict ? 6500 : 2000;
     if (['choice', 'applied'].includes(event.type)) wait = 7000;
     reading = event.type === 'say' ? Math.min(4200, 1100 + event.text.length * 22) : Math.max(0, reading - wait);
@@ -257,7 +271,7 @@ export function layout(state, { width, height, up, rope = 5, lines = 'curve' }) 
     tree.shared.forEach((row, k) => {
       const u = up ? 40 + (k + 0.5) * 64 - 10 : 20 + (k + 0.5) * 168;
       const ids = order.filter((id) => row.cells[id]);
-      nodes.push({ key: `row:${row.question}`, kind: 'shared', ...at(u, middle), rivals: ids, label: row.cells[ids[0]].label, question: row.question, row, wide: order.length * rope });
+      nodes.push({ key: `row:${row.question}`, kind: 'shared', ...at(u, middle), rivals: ids, label: `${row.cells[ids[0]].label}${ids.length < n ? ` (${ids.length} of ${n} said so)` : ''}`, question: row.question, row, wide: order.length * rope });
     });
     tree.levels.forEach(({ row, bundles }, k) => {
       const u = root + spread + step * (k + 0.55);

@@ -35,6 +35,8 @@ let reading = false;
 let judgedAt = -1e9;
 let struckAt = -1e9;
 let hushing;
+let hand = null;
+let lastCall = 0;
 let openPanel = null;
 const anim = {};
 const seconds = () => performance.now() / 1000;
@@ -197,10 +199,12 @@ function placeMarks() {
       e.node.className = `mark tip ${kind}${scene.tight ? ' tight' : ''}${e.node.classList.contains('new') ? ' new' : ''}`;
       e.node.style.setProperty('--c', rival.color);
       e.node.style.setProperty('--dark', `color-mix(in oklab, ${rival.color} 62%, #10151a)`);
-      const key = rival.name + words + state.hush;
+      const backed = state.bet?.rival === rival.id;
+      const luck = backed && state.bet.outcome && !state.hush ? ` ${state.bet.outcome}` : '';
+      const key = rival.name + words + state.hush + backed + luck;
       if (e.for === key) return;
       e.for = key;
-      e.node.replaceChildren(el('button', { type: 'button', on: { click: () => showRival(rival.id) } }, el('span', { cls: 'badge' }, sign((rival.pick || rival.favourite) && !state.hush ? 'pick' : rival.id)), el('span', {}, el('b', {}, el('span', { cls: 'the' }, /^The /.test(rival.name) ? 'The ' : ''), rival.name.replace(/^The /, '')), el('small', {}, words))));
+      e.node.replaceChildren(el('button', { type: 'button', on: { click: () => showRival(rival.id) } }, el('span', { cls: 'badge' }, sign((rival.pick || rival.favourite) && !state.hush ? 'pick' : rival.id)), el('span', {}, el('b', {}, el('span', { cls: 'the' }, /^The /.test(rival.name) ? 'The ' : ''), rival.name.replace(/^The /, '')), el('small', {}, words)), backed && el('span', { cls: `acorn${luck}`, title: 'Your bet', role: 'img', 'aria-label': 'Your bet' }, sign('acorn'))));
     });
     place(tag, strand.tip.x, strand.tip.y);
     fresh.push(tag);
@@ -297,7 +301,12 @@ function frame(now) {
   // With reduced motion there is nothing to redraw between changes.
   if (still.matches && now - previous < 250) return;
   previous = now;
-  if (playing && now >= nextAt && count < view.events.length) advance();
+  // The demo waits for a bet, but not for ever.
+  if (playing && mode === 'demo' && state.betting) {
+    const left = Math.ceil((lastCall - now) / 1000);
+    if (left <= 0) bet(null);
+    else if ($('left')) $('left').textContent = left;
+  } else if (playing && now >= nextAt && count < view.events.length) advance();
   if (reading) return;
   settle(now, dt);
   draw(now);
@@ -327,6 +336,10 @@ function show(next, { quiet = false } = {}) {
   }
   if (state.struck && !was.struck) struckAt = quiet ? -1e9 : now;
   if (!state.judged) judgedAt = -1e9;
+  if (state.betting && !was.betting) {
+    hand = null;
+    lastCall = now + 45_000;
+  }
   const duration = state.map && !was.map ? 2300 : 900;
   if (quiet) settle(now, null);
   arrange(quiet ? 0 : duration);
@@ -339,7 +352,19 @@ function advance() {
   if (count >= view.events.length && mode !== 'live') playing = false;
   if (count >= view.events.length) dress();
 }
+// Only in the demo. In a real race you bet in Claude Code.
+function bet(rival, why = null) {
+  view.events.splice(count, 0, { at: view.events[count - 1].at, type: 'bet', rival, why });
+  waits = pace(view);
+  hand = null;
+  show(count + 1);
+  playing = true;
+  nextAt = performance.now() + 1700;
+  dress();
+}
 function restart() {
+  if (mode === 'demo') view.events = view.events.filter((e) => e.type !== 'bet');
+  waits = pace(view);
   document.querySelectorAll('.bubble').forEach((b) => b.remove());
   shut();
   setReading(false);
@@ -402,18 +427,57 @@ function dress() {
     ? { clear: 'Both jurors agreed, and neither thought it was close.', close: view.verdict.jurors.length > 1 ? 'Both jurors picked it, but it was close.' : 'Only one juror gave a verdict.', 'only one left': 'It is the only one left standing.' }[recommended.margin]
     : view.verdict.split.length ? 'Each juror preferred a different one, so this is a real choice.' : 'Every version has a serious problem.';
   const tail = state.complete && !state.chosen && state.phase === 'mapped' && mode === 'live' ? 'Choose in Claude Code.' : '';
-  if (state.judged || state.phase === 'mapped' || mode !== 'live') $('more').textContent = [why, tail].filter(Boolean).join(' ');
+  if (state.judged || state.phase === 'mapped' || mode !== 'live') $('more').textContent = [why, luckLine(), tail].filter(Boolean).join(' ');
   else clock();
 
-  const key = JSON.stringify([state.phase, state.attacks.map((a) => [a.name, a.title]), state.struck, state.judged, state.decided, playing, state.complete, state.says.length, gone, state.hush]);
+  const key = JSON.stringify([state.phase, state.attacks.map((a) => [a.name, a.title]), state.struck, state.judged, state.decided, playing, state.complete, state.says.length, gone, state.hush, state.betting, state.bet, view.record?.of]);
   if (key !== dressed) {
     dressed = key;
+    dressTable();
     dressSaboteur();
     dressJury();
     dressPlayer();
   }
   if (reading) tell();
   if (openPanel) openPanel();
+}
+
+// What your bet came to, in a few words.
+const myRecord = () => {
+  if (mode !== 'demo') return view.record;
+  // The demo remembers one race: this one.
+  const b = state.bet;
+  if (!b?.outcome) return null;
+  const tally = { won: b.outcome === 'won' ? 1 : 0, of: b.outcome === 'open' ? 0 : 1 };
+  return { ...tally, streak: tally.won, best: tally.won, byReason: b.why ? { [b.why]: tally } : {}, byRival: { [b.rival]: tally }, bets: [{ task: view.task, name: rivalOf(b.rival).name, rival: b.rival, why: b.why, outcome: b.outcome }] };
+};
+function luckLine() {
+  if (state.betting) return mode === 'live' ? 'Answer in Claude Code. Click a branch for the details.' : '';
+  if (!state.judged || state.hush || !state.bet) return '';
+  const { streak } = myRecord() || {};
+  return { won: streak > 1 ? `You called it, ${streak} in a row.` : 'You called it.', lost: `You backed ${bare(rivalOf(state.bet.rival).name)}. Not this time.`, open: 'Your bet stays undecided.' }[state.bet.outcome];
+}
+
+function dressTable() {
+  const table = $('table');
+  table.hidden = !state.betting;
+  $('saboteur').hidden = state.betting;
+  $('jury').hidden = state.betting;
+  if (!state.betting) return;
+  const demo = mode === 'demo';
+  if (hand) {
+    const reasons = Object.entries(view.reasons).map(([key, words]) => el('button', { type: 'button', cls: 'reason', on: { click: () => bet(hand, key) } }, words));
+    put(table, el('h2', {}, sign('acorn'), `Why ${bare(rivalOf(hand).name)}?`, el('button', { type: 'button', cls: 'link', on: { click: () => { hand = null; dressTable(); } } }, 'Pick another')), el('div', { cls: 'cards' }, reasons));
+    table.querySelector('.reason').focus({ preventScroll: true });
+    return;
+  }
+  const cards = state.rivals.filter((r) => r.result?.outcome === 'built').map((r) => {
+    const form = view.form?.[r.id];
+    const facts = [statusOf(r)[0], `${r.result.added} lines`, form ? `picked by ${form.picked} of ${form.judged} juries here` : !demo && 'new to juries here'].filter(Boolean);
+    return el('button', { type: 'button', cls: 'stake', vars: { '--c': r.color }, on: { click: () => { if (demo) { hand = r.id; dressTable(); } else showRival(r.id); } } }, el('span', { cls: 'badge' }, sign(r.id)), el('span', {}, el('b', {}, r.name), el('small', {}, facts.join(', '))));
+  });
+  const title = demo ? 'Put your acorn on one' : mode === 'live' ? 'Place your bet in Claude Code' : 'Place your bets';
+  put(table, el('h2', {}, sign('acorn'), title, demo && el('button', { type: 'button', cls: 'link', on: { click: () => bet(null) } }, 'No bet, carry on'), demo && el('small', {}, 'Carries on by itself in ', el('span', { id: 'left' }, '45'), ' seconds')), el('div', { cls: 'cards' }, cards));
 }
 
 function dressSaboteur() {
@@ -450,6 +514,8 @@ function dressPlayer() {
   const over = state.complete && (mode !== 'live' || state.map);
   const shown = [];
   if (state.says.length) shown.push(button('says', `Overheard (${state.says.length})`, showSays));
+  const record = myRecord();
+  if (record?.bets.length && !state.hush && !state.betting) shown.push(button('acorn', record.streak > 1 ? `Your bets: ${record.streak} in a row` : 'Your bets', showRecord));
   if (!state.complete) {
     if (mode !== 'live' || gone) shown.push(playing ? button('pause', 'Pause', () => { playing = false; dress(); }) : button('play', 'Play', () => { playing = true; nextAt = performance.now(); dress(); }));
     shown.push(button('skip', mode === 'live' && !gone ? 'Catch up' : 'Skip to the end', skip));
@@ -502,7 +568,7 @@ function showOwn(node) {
 }
 function showSplit(row) {
   open(row.question, null, null, () => [
-    el('p', { cls: 'lede' }, row.result === 'agree' ? 'They all answered this the same way.' : 'This is where they went different ways.'),
+    el('p', { cls: 'lede' }, row.result === 'agree' ? (state.rivals.every((r) => row.cells[r.id]) ? 'They all answered this the same way.' : 'Everyone who logged an answer said the same. The others said nothing.') : 'This is where they went different ways.'),
     state.rivals.map((r) => {
       const cell = row.cells[r.id];
       if (!cell) return el('section', { cls: 'card silent', vars: { '--c': r.color } }, who(r.id), el('p', {}, 'Did not log a decision about this.'));
@@ -547,7 +613,7 @@ function showRival(id) {
     return [
       el('p', { cls: 'choice' }, `“${r.belief}”`),
       r.out && el('p', { cls: 'verdict out' }, `Ruled out: ${r.out}.`),
-      r.pick && el('p', { cls: 'verdict' }, 'Recommended by the jury.'),
+      r.pick && !state.hush && el('p', { cls: 'verdict' }, 'Recommended by the jury.'),
       result && el('p', { cls: 'lede' }, `${statusOf({ ...r, out: null, pick: false, favourite: false, chosen: false })[0]}. ${result.files} ${result.files === 1 ? 'file' : 'files'}, ${result.added} lines added, ${result.removed} removed${result.tokens ? `, ${result.tokens.toLocaleString('en-US')} new tokens` : ''}. ${result.changedTests?.length ? ORIGINALS[result.originalTests] || '' : ''}`),
       state.judged && pointList(view.verdict.points[id] || []),
       r.breaks.map((b) => attackLink(b.name)),
@@ -567,6 +633,31 @@ function showSays() {
   open('Overheard', 'says', null, () => [state.says.map((s) => el('blockquote', { vars: { '--c': rivalOf(s.rival)?.color || 'var(--quiet)' } }, s.text, el('cite', {}, speaker(s)))), lettersLine()]);
 }
 
+const RESULTS = { won: 'You called it', lost: 'Not this time', open: 'Undecided' };
+function showRecord() {
+  open('Your bets', 'acorn', null, () => {
+    const record = myRecord();
+    if (!record) return el('p', {}, 'No bets have been settled yet.');
+    const pips = (t) => {
+      const shown = Math.min(t.of, 12);
+      return el('span', { cls: 'pips', 'aria-hidden': 'true' }, Array.from({ length: shown }, (_, i) => el('i', { cls: i < Math.round((t.won / t.of) * shown) ? 'on' : 'off' })));
+    };
+    const rows = (group, label) => Object.entries(group).filter(([, t]) => t.of).sort((a, b) => b[1].won / b[1].of - a[1].won / a[1].of || b[1].of - a[1].of).map(([key, t]) => el('li', {}, el('span', {}, label(key)), pips(t), el('b', {}, `${t.won} of ${t.of}`)));
+    const reasons = rows(record.byReason, (key) => view.reasons[key]);
+    const rivals = rows(record.byRival, (key) => record.bets.find((b) => b.rival === key)?.name || key);
+    return [
+      el('p', { cls: 'choice' }, record.of ? `You called ${record.won} of ${record.of}.` : 'Nothing has been decided yet.', record.streak > 1 ? ` ${record.streak} in a row right now.` : '', record.best > Math.max(1, record.streak) ? ` Your best run is ${record.best}.` : ''),
+      // A few bets prove nothing, so don't pretend that they do.
+      record.of > 0 && record.of < 5 && el('p', { cls: 'lede' }, 'It takes more bets than this to say anything about your judgement.'),
+      reasons.length > 0 && [el('h3', {}, 'When you trusted this reason'), el('ul', { cls: 'tally' }, reasons)],
+      rivals.length > 0 && [el('h3', {}, 'When you backed'), el('ul', { cls: 'tally' }, rivals)],
+      el('h3', {}, 'Your bets'),
+      [...record.bets].reverse().slice(0, 12).map((b) => el('section', { cls: `card bet ${b.outcome}`, vars: { '--c': 'var(--accent)' } }, el('small', {}, b.task), el('p', { cls: 'choice' }, `${b.name}. ${RESULTS[b.outcome]}.`), b.why && el('p', {}, view.reasons[b.why]))),
+      mode === 'demo' && el('p', { cls: 'lede' }, 'In your own project, this fills up with every race you bet on.'),
+    ];
+  });
+}
+
 // ------------------------------------------------------------ the same race as text
 
 function tell() {
@@ -576,7 +667,7 @@ function tell() {
     el('ul', { cls: 'plain' }, state.rivals.map((r) => el('li', { vars: { '--c': r.color } }, who(r.id), ` ${statusOf(r)[0]}. `, r.out ? `${r.out[0].toUpperCase()}${r.out.slice(1)}. ` : '', `Believes: ${r.belief}`))),
     rows.length > 0 && [el('h2', {}, 'Where they split'), el('div', { cls: 'scroll' }, el('table', {},
       el('thead', {}, el('tr', {}, el('th', {}, 'Decision'), state.rivals.map((r) => el('th', { scope: 'col' }, r.name)))),
-      el('tbody', {}, rows.map((row) => el('tr', {}, el('th', { scope: 'row' }, el('button', { type: 'button', cls: 'link', on: { click: () => showSplit(row) } }, row.question), row.result === 'agree' && el('small', {}, 'They agreed')), state.rivals.map((r) => {
+      el('tbody', {}, rows.map((row) => el('tr', {}, el('th', { scope: 'row' }, el('button', { type: 'button', cls: 'link', on: { click: () => showSplit(row) } }, row.question), row.result === 'agree' && el('small', {}, state.rivals.every((r) => row.cells[r.id]) ? 'They agreed' : 'Those who answered agreed')), state.rivals.map((r) => {
         const cell = row.cells[r.id];
         const got = (cell?.brokenBy || []).filter((n) => r.breaks.some((b) => b.name === n));
         return el('td', {}, cell ? cell.label : el('i', {}, 'not logged'), got.length > 0 && el('small', { cls: 'hit' }, `Saboteur got in: ${list(got.map((n) => state.attacks.find((a) => a.name === n).title))}`));
@@ -584,6 +675,7 @@ function tell() {
     !rows.length && [el('h2', {}, 'Decisions so far'), state.rivals.map((r) => [el('h3', {}, r.name), r.decisions.length ? el('ul', {}, r.decisions.map((d) => el('li', {}, `${d.question} ${d.choice}`))) : el('p', {}, 'None logged yet.')])],
     state.attacks.length > 0 && [el('h2', {}, 'The Saboteur’s attacks'), el('ul', {}, state.attacks.map((a) => el('li', {}, el('button', { type: 'button', cls: 'link', on: { click: () => showAttack(a.name) } }, a.title), ': ', !a.results ? 'being tried' : list(state.rivals.filter((r) => a.results[r.id]).map((r) => `${bare(r.name)} ${r.breaks.some((b) => b.name === a.name) ? 'was broken' : a.results[r.id].outcome === 'unproven' ? 'not proven' : 'held'}`)))))],
     state.judged && view.verdict.jurors.length > 0 && [el('h2', {}, 'The jury'), el('p', {}, nowLine(view, { ...state, chosen: null })), view.verdict.jurors.map((j) => [el('h3', {}, `Juror ${j.seat}: ${list(j.ranking.map((id) => rivalOf(id).name))}`), el('p', {}, `“${j.why}”`)])],
+    state.bet && [el('h2', {}, 'Your bet'), el('p', {}, `${rivalOf(state.bet.rival).name}${state.bet.why ? `, because: ${view.reasons[state.bet.why]}` : ''}. ${state.bet.outcome && !state.hush ? `${RESULTS[state.bet.outcome]}.` : ''}`)],
     state.says.length > 0 && [el('h2', {}, 'Overheard'), state.says.map((s) => el('blockquote', {}, s.text, el('cite', {}, speaker(s)))), lettersLine()]);
 }
 function setReading(on) {
@@ -605,6 +697,10 @@ function setReading(on) {
 // Quiet stretches are normal, so say how long this one has lasted.
 function clock() {
   if (mode !== 'live' || gone || state.judged || state.phase === 'mapped') return;
+  if (state.betting) {
+    $('more').textContent = luckLine();
+    return;
+  }
   const quiet = Math.round((Date.now() - view.startedAt - state.since) / 1000);
   const words = quiet < 8 ? '' : `Last news ${quiet < 60 ? `${quiet} seconds` : `${Math.floor(quiet / 60)} min ${quiet % 60} s`} ago.`;
   if ($('more').textContent !== words) $('more').textContent = words;
