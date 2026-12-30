@@ -281,3 +281,12 @@ td small, th small { display: block; font-weight: 400; }
   [data-review] #review { grid-column: 1; grid-row: auto; border: 0; }
   [data-review] #intro { left: 50%; width: calc(100vw - 32px); }
 }
+
+/* Memory: tree rings, wherever experience played a part. */
+.recalled { display: inline-grid; place-items: center; width: 20px; height: 20px; margin: 0 5px -4px 0; border-radius: 50%; background: #d9a066; color: #3a2209; text-shadow: none; }
+.recalled .sign { width: 15px; height: 15px; stroke-width: 2.2; }
+.recollection { display: flex; gap: 11px; margin: 10px 0; padding: 10px 13px; border-radius: 11px; background: color-mix(in oklab, #d9a066 20%, transparent); }
+.recollection > .sign { width: 26px; height: 26px; color: #d9a066; margin-top: 2px; }
+.recollection small { display: block; }
+.recollection p, .was { margin: 4px 0 0 !important; color: var(--soft); }
+[data-look='transit'] .recollection > .sign, [data-look='ink'] .recollection > .sign { color: #8a5320; }

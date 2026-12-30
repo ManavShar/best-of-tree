@@ -105,12 +105,13 @@ test('the race’s own steps are approved, but only in their exact shape', async
   const id = '20300102-030405-add-login';
   const bot = `node "${CLI}"`;
   const yes = [
-    'cast', 'list', `finish ${id}`, `finish ${id} --timeout 900`, `decisions ${id}`, `report ${id}`, `jury ${id}`, `verdict ${id}`, `choose ${id} old-timer`, `choose ${id} none`, `watch ${id}`, `watch ${id} --no-open`, 'demo', `replay ${id}`, `replay ${id} --hide <<'WORDS'\nAcme $(x)\nWORDS`, `bets ${id}`, `bet ${id} paranoid --why sturdy`, `bet ${id} none`, 'record',
+    'cast', 'list', `finish ${id}`, `finish ${id} --timeout 900`, `decisions ${id}`, `report ${id}`, `jury ${id}`, `verdict ${id}`, `choose ${id} old-timer`, `choose ${id} none`, `watch ${id}`, `watch ${id} --no-open`, 'demo', `replay ${id}`, `replay ${id} --hide <<'WORDS'\nAcme $(x)\nWORDS`, `bets ${id}`, `bet ${id} paranoid --why sturdy`, `bet ${id} none`, 'record', 'memories',
+    "start --rivals a,b,c --no-memory <<'TASK'\nx\nTASK",
     `map ${id} <<'ROWS'\nsplit | Where? | paranoid#1 $(rm -rf x) | gambler#1 there\nROWS`,
     "start --rivals minimalist,old-timer,paranoid <<'TASK'\nadd `login`; it's \"new\"\nTASK",
   ];
   const no = [
-    `bet ${id} x --why $(ls)`, `watch ${id} && ls`, `replay ${id} --hide <<'WORDS'\nWORDS\nls\nWORDS`, `apply ${id} paranoid`, `choose ${id} x; ls`, `clean ${id}`, `clean ${id} --delete-branches`, 'cast; ls', 'cast && ls', `report ${id} > src/a.js`, `report $(ls)`, `report ${id}\nls`,
+    `bet ${id} x --why $(ls)`, `watch ${id} && ls`, `replay ${id} --hide <<'WORDS'\nWORDS\nls\nWORDS`, 'forget everything', 'export', 'import x.json --yes', 'memories; ls', `apply ${id} paranoid`, `choose ${id} x; ls`, `clean ${id}`, `clean ${id} --delete-branches`, 'cast; ls', 'cast && ls', `report ${id} > src/a.js`, `report $(ls)`, `report ${id}\nls`,
     "start --rivals a,b,c --test 'rm -rf x' <<'TASK'\nx\nTASK", "start --rivals a,b,c --ignore-uncommitted <<'TASK'\nx\nTASK",
     "start --rivals a,b,c <<'TASK'\nx\nTASK\nls", "start --rivals a,b,c <<TASK\n$(ls)\nTASK", `map ${id} <<'ROWS'\nROWS\nls\nROWS`,
   ];

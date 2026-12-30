@@ -7,6 +7,7 @@ import { git } from './git.mjs';
 import { findBox, runBoxed } from './box.mjs';
 import { loadRace, readResults, readEvents, appendEvent, writeJson, readJson, checkLink } from './race.mjs';
 import { clean } from './notes.mjs';
+import { tricksOf } from './memory.mjs';
 import { LAB, standing, shuffled, lettered, copyVersions, removeCopies } from './versions.mjs';
 import { writeSaboteurBrief } from './brief.mjs';
 
@@ -52,8 +53,9 @@ export async function startSabotage(root, id) {
   try {
     const box = await findBox(race.folder);
     const versions = Object.entries(letters).map(([letter, rivalId]) => ({ letter, tree: path.join(home, letter), files: results.rivals.find((r) => r.id === rivalId).files }));
-    const brief = writeSaboteurBrief(race, versions, LAB);
-    writeJson(versionsFile(race.folder), { box, letters, skipped });
+    const tricks = race.memory === false ? [] : tricksOf(root);
+    const brief = writeSaboteurBrief(race, versions, LAB, tricks);
+    writeJson(versionsFile(race.folder), { box, letters, skipped, tricks: tricks.map((t) => t.key) });
     appendEvent(race.folder, { type: 'called', who: 'saboteur' });
     return { race: id, brief, lockedBox: box, versions: Object.keys(letters), skipped };
   } catch (error) {

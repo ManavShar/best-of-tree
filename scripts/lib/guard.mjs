@@ -91,11 +91,11 @@ const endsWithHeredoc = (lines, word) => lines.length > 2 && lines.indexOf(word)
 
 // The race's own steps, for the main conversation. They'd otherwise ask one by
 // one after the rivals return. Left out on purpose, so they still ask: a custom
-// test command, ignoring uncommitted work, cleaning up, and above all applying
-// a version to the user's own files.
+// test command, ignoring uncommitted work, cleaning up, changing or exporting
+// memories, and above all applying a version to the user's own files.
 const RACE = String.raw`\d{8}-\d{6}-[a-z0-9-]+`;
 const LIMIT = String.raw`(?: --timeout \d{1,5})?`;
-const PLAIN = new RegExp(`^(?:cast|list|(?:finish|decisions|report|sabotage|verify|jury|verdict|bets) ${RACE}${LIMIT}|record|bet ${RACE} [a-z-]+(?: --why [a-z]+)?|(?:(?:watch|replay) ${RACE}|demo)(?: --no-open)?|choose ${RACE} [a-z-]+)$`);
+const PLAIN = new RegExp(`^(?:cast|list|(?:finish|decisions|report|sabotage|verify|jury|verdict|bets) ${RACE}${LIMIT}|record|memories|bet ${RACE} [a-z-]+(?: --why [a-z]+)?|(?:(?:watch|replay) ${RACE}|demo)(?: --no-open)?|choose ${RACE} [a-z-]+)$`);
 export function isRaceCommand(command) {
   const lines = String(command).trim().split('\n');
   const prefix = `node "${CLI}" `;
@@ -104,7 +104,7 @@ export function isRaceCommand(command) {
   if (lines.length === 1) return PLAIN.test(step);
   if (new RegExp(`^map ${RACE} <<'ROWS'$`).test(step)) return endsWithHeredoc(lines, 'ROWS');
   if (new RegExp(`^replay ${RACE} --hide <<'WORDS'$`).test(step)) return endsWithHeredoc(lines, 'WORDS');
-  if (new RegExp(`^start --rivals [a-z,-]+${LIMIT} <<'TASK'$`).test(step)) return endsWithHeredoc(lines, 'TASK');
+  if (new RegExp(`^start --rivals [a-z,-]+(?: --no-memory)?${LIMIT} <<'TASK'$`).test(step)) return endsWithHeredoc(lines, 'TASK');
   return false;
 }
 

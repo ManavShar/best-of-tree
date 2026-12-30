@@ -8,7 +8,7 @@ Best of Tree is a [Claude Code](https://code.claude.com) plugin that shows you. 
 
 ![A race on the live page. Attacks strike from below, one tree branch loses its leaves, another blossoms, and the branches rearrange around the decisions that split them.](docs/reveal.webp)
 
-> **Early days.** Races, the live page, decision maps, the Saboteur, the Jury, betting and shareable replays work today. Hybrids and rivals who remember are [next](#whats-next).
+> **Early days.** Races, the live page, decision maps, the Saboteur, the Jury, betting, shareable replays and rivals who remember work today. Hybrids and rival packs are [next](#whats-next).
 
 ## A real race
 
@@ -152,6 +152,30 @@ That knowledge is the point. After a few races you'll see which of your reasons 
 
 Your record stays in your project, on your computer. To stop being asked, turn off "Offer a bet" in `/config`, or add "no bet" to a race.
 
+## Rivals who remember
+
+When the Saboteur breaks a version, that rival remembers it in your next race. If a trap caught several of them, everybody knows about it.
+
+> **They learn from being broken, never from losing.** Nobody tells them what the jury liked or whose version you keep choosing. Otherwise they'd all drift towards the same safe answer, and you'd have nothing left to compare.
+
+- **Only evidence counts.** A memory is a list of attacks that really worked, not a summary written by AI. If the jury threw a break out, it's gone.
+- **They stay who they are.** The memory says what went wrong. Their own beliefs decide what to do about it.
+- **Memories fade.** After holding three times against the same kind of trick, a rival isn't reminded of it any more. It comes back if they fall for it again.
+- **The Saboteur remembers too.** It may try up to two old tricks, to see whether anyone has learned. The rest must be new.
+- **The jury knows nothing about any of this.**
+
+On the page, small tree rings mark a decision that came from experience. Click it for the story.
+
+```
+/bestoftree memories
+/bestoftree forget the one about negative numbers
+/bestoftree "add login" no memory
+```
+
+To switch it off for good, run `/config` and look for "Rivals remember".
+
+Memories stay on your computer, in the race's hidden folder, and belong to one project. To give them to a teammate, say `/bestoftree export memories`. They say `/bestoftree import memories from <file>`, see what's in it, and decide. **That file lists what has worked against your project, so don't put it anywhere public.** Only import files from people you trust.
+
 ## Share a race
 
 ```
@@ -210,8 +234,9 @@ Tested on Linux and macOS. Windows is untested.
 - [x] **The live page**, in four looks
 - [x] **Bets** on the jury's pick, and a record of your judgement
 - [x] **Replays and posters** you can share, with your code left out
+- [x] **Rivals who remember** what broke them
 - [ ] A hybrid that combines the best parts, tested like any other version
-- [ ] Rivals who remember, and rival packs you can add
+- [ ] Rival packs you can add
 
 ## Similar projects
 

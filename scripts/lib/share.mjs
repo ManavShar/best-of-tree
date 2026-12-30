@@ -48,14 +48,15 @@ const ORDINARY = new Set('Will Mark Grace May June Bill Rob Sue Frank Grant Hope
 const SHARED_ACCOUNTS = /^(?:root|user|users|admin|ubuntu|runner|home|dev|test|guest|codespace|vscode)$/i;
 
 // Names that belong to whoever ran the race, and to this project's own files.
-function knownTo(root, id) {
-  const race = loadRace(root, id);
+function knownTo(root, ids) {
+  const races = ids.map((id) => loadRace(root, id));
   const setting = (key) => runGit(root, ['config', key]).stdout.trim();
   const fullName = setting('user.name');
   const people = [fullName, setting('user.email'), os.userInfo().username, os.hostname()].filter((n) => n && n.length > 2 && !SHARED_ACCOUNTS.test(n) && !ORDINARY.has(n));
   const parts = fullName.split(/\s+/).filter((n) => n.length > 2 && !ORDINARY.has(n));
   const files = new Set();
-  for (const ref of [race.base, ...race.rivals.map((r) => r.branch)]) {
+  const branches = races.flatMap((race) => race.rivals.map((r) => r.branch));
+  for (const ref of new Set([...races.map((race) => race.base), ...branches])) {
     const list = runGit(root, ['ls-tree', '-r', '--name-only', '-z', ref]);
     if (list.ok) for (const file of list.stdout.split('\0').filter(Boolean)) {
       files.add(file);
@@ -64,7 +65,7 @@ function knownTo(root, id) {
       if (/[.A-Z_]/.test(base)) files.add(base);
     }
   }
-  return { people, parts, files: [...files].sort((a, b) => b.length - a.length), folders: [root, os.homedir()], id, branches: race.rivals.map((r) => r.branch), folder: path.basename(root) };
+  return { people, parts, files: [...files].sort((a, b) => b.length - a.length), folders: [root, os.homedir()], ids, branches, folder: path.basename(root) };
 }
 
 function cleaner(known, hide) {
@@ -120,9 +121,18 @@ export function leftovers(data, known) {
   for (const text of texts) again.clean(text);
   const found = Object.keys(again.removed);
   const all = texts.join('\n');
-  if ([known.id, ...known.branches].some((name) => all.includes(name))) found.push('branch name');
+  if ([...known.ids, ...known.branches].some((name) => all.includes(name))) found.push('branch name');
   if (/\b\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(all)) found.push('date and time');
   return found;
+}
+
+// The same cleaning for anything else that leaves this computer.
+export function cleanedFor(root, ids, make) {
+  const known = knownTo(root, ids);
+  const data = make(cleaner(known, []).clean);
+  const found = leftovers(data, known);
+  if (found.length) throw new Error(`The file was not made, because something private was still in it (${found.join(', ')}).`);
+  return data;
 }
 
 const pick = (from, keys) => Object.fromEntries(keys.filter((k) => from[k] !== undefined && from[k] !== null).map((k) => [k, from[k]]));
@@ -131,7 +141,7 @@ export function makeShareable(root, id, { hide = [] } = {}) {
   const view = buildView(root, id);
   if (!view.results) throw new Error('This race has not finished yet.');
   if (!view.map && !view.verdict) throw new Error('This race has no verdict or map yet, so there is nothing to reveal.');
-  const known = knownTo(root, id);
+  const known = knownTo(root, [id]);
   const { clean, removed, count } = cleaner(known, hide.map((h) => h.trim()).filter((h) => h.length > 1));
   view.rivals.forEach(() => count('branch name'));
 
@@ -154,6 +164,8 @@ export function makeShareable(root, id, { hide = [] } = {}) {
     events.push({
       at: Math.round(e.at / 100) * 100,
       ...pick(e, ['type', 'rival', 'stage', 'who', 'juror', 'id', 'severity']),
+      // Viewers may know that experience played a part, but not what it was.
+      ...(e.memory && { memory: true }),
       ...words(e, ['question', 'choice', 'over', 'why', 'text', 'title', 'expected', 'because']),
       ...(e.type === 'attack' && { name: code(e.name) }),
     });
@@ -176,7 +188,7 @@ export function makeShareable(root, id, { hide = [] } = {}) {
       ...pick(view.sabotage, ['box', 'skipped', 'letters']),
       attacks: view.sabotage.attacks.map((a) => ({
         name: code(a.name),
-        ...pick(a, ['severity']),
+        ...pick(a, ['severity', 'old', 'learned']),
         ...words(a, ['title', 'expected', 'because']),
         results: Object.fromEntries(Object.entries(a.results).map(([rival, r]) => [rival, { outcome: r.outcome, saw: clean(r.saw || '') }])),
       })),

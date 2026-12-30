@@ -17,7 +17,7 @@ import { CLI, logCommand, tryCommand } from '../scripts/lib/brief.mjs';
 import { report } from '../scripts/lib/report.mjs';
 
 const HOOK = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'scripts', 'hook.mjs');
-const attack = (name, more = {}) => ({ type: 'attack', name, title: `Try ${name}`, expected: 'It holds', because: 'the task says so', severity: 'serious', ...more });
+const attack = (name, more = {}) => ({ type: 'attack', name, title: `Try ${name}`, expected: 'It holds', because: 'the task says so', severity: 'serious', kind: 'other', ...more });
 
 // Three versions of one feature. Only the Paranoid refuses bad quantities, and
 // the Speedrunner's tests already fail.

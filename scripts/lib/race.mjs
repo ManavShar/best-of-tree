@@ -8,6 +8,7 @@ import { wasGuarded } from './guard.mjs';
 import { clean, LIMITS } from './notes.mjs';
 import { readSabotage, removeArena } from './sabotage.mjs';
 import { removeBench } from './jury.mjs';
+import { remindersFor, historyFor } from './memory.mjs';
 
 export const RACE_ID = /^\d{8}-\d{6}-[a-z0-9-]+$/;
 // Left behind by running things, not written by a rival.
@@ -70,7 +71,7 @@ export function measuredCost(root) {
 }
 
 // Git's own private ignore list, so the user's .gitignore stays untouched.
-function hideHome(root) {
+export function hideHome(root) {
   const raw = git(root, ['rev-parse', '--git-path', 'info/exclude']).trim();
   const file = path.resolve(root, raw);
   const current = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
@@ -85,7 +86,7 @@ function newId(task, now) {
   return `${stamp}-${words || 'race'}`;
 }
 
-export async function startRace({ cwd, task, rivals, test, ignoreUncommitted = false, timeoutMs, now = new Date() }) {
+export async function startRace({ cwd, task, rivals, test, ignoreUncommitted = false, memory = true, timeoutMs, now = new Date() }) {
   const root = projectRoot(cwd);
   task = (task || '').trim();
   if (!task) throw new Error('A race needs a task.');
@@ -110,6 +111,8 @@ export async function startRace({ cwd, task, rivals, test, ignoreUncommitted = f
     branch: `bestoftree/${id}/${rival.id}`,
     tree: path.join(folder, 'trees', rival.id),
     brief: path.join(folder, 'briefs', `${rival.id}.md`),
+    memories: memory ? remindersFor(root, rival.id) : [],
+    history: memory ? historyFor(root, rival.id, cast.filter((r) => r.id !== rival.id).map((r) => r.id)) : [],
   }));
 
   fs.mkdirSync(folder, { recursive: true });
@@ -130,7 +133,7 @@ export async function startRace({ cwd, task, rivals, test, ignoreUncommitted = f
       git(root, ['worktree', 'add', '-b', entry.branch, entry.tree, base]);
       made.push(entry);
     }
-    const race = { id, task, base, testCommand, baseline, root, project: fingerprint(root), startedAt: now.toISOString(), rivals: entries };
+    const race = { id, task, base, memory, testCommand, baseline, root, project: fingerprint(root), startedAt: now.toISOString(), rivals: entries };
     writeJson(path.join(folder, 'race.json'), race);
     const files = git(root, ['ls-tree', '-r', '--name-only', '-z', base]).split('\0').filter(Boolean);
     for (const entry of entries) writeBrief(race, entry, cast.find((r) => r.id === entry.id), files);

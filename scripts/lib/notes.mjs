@@ -1,6 +1,7 @@
 // What rivals, the Saboteur and the jury write down during a race.
 import { SABOTEUR, JURORS, loadRace, readEvents, readResults, appendEvent } from './race.mjs';
 import { ATTACK_NAME, readVersions, readSabotage, missingScripts, attacksOf } from './sabotage.mjs';
+import { KINDS as ATTACK_KINDS, recentJokes } from './memory.mjs';
 import { checkCitation, lettersIn, outstanding, readBench, readVerdictFile } from './jury.mjs';
 
 export const STAGES = ['planning', 'building', 'testing', 'done', 'stuck'];
@@ -40,14 +41,20 @@ const KINDS = {
     event.stage = oneOf(note, 'stage', STAGES, where);
   },
   say: (note, event, where) => need(event, note, ['text'], where, 'a line'),
-  decision: (note, event, where) => {
+  decision: (note, event, where, { race, who }) => {
     need(event, note, ['question', 'choice', 'why'], where, 'a decision');
     for (const key of ['over', 'file']) event[key] = clean(note[key], LIMITS[key]);
+    if (note.memory) {
+      const given = race.rivals.find((r) => r.id === who).memories || [];
+      if (!given.some((m) => m.key === note.memory)) throw new Error(`${where}: "memory" must be one that your brief gave you${given.length ? `: ${given.map((m) => m.key).join(', ')}` : ', and it gave you none'}.`);
+      event.memory = note.memory;
+    }
   },
   attack: (note, event, where) => {
     if (!ATTACK_NAME.test(note.name || '')) throw new Error(`${where}: "name" must look like: minus-three-mugs`);
     event.name = note.name;
     event.severity = oneOf(note, 'severity', ['serious', 'minor'], where);
+    event.kind = oneOf(note, 'kind', Object.keys(ATTACK_KINDS), where);
     need(event, note, ['title', 'expected', 'because'], where, 'an attack');
   },
   ruling: (note, event, where, { folder, who }) => {
@@ -108,13 +115,14 @@ export function logNotes(root, id, who, notes) {
     const where = `Note ${index + 1}`;
     if (!types.includes(note?.type)) throw new Error(`${where}: "type" must be one of ${types.join(', ')}.`);
     const event = { type: note.type, rival: who };
-    KINDS[note.type](note, event, where, { folder: race.folder, who });
+    KINDS[note.type](note, event, where, { race, folder: race.folder, who });
     return event;
   });
   const reply = [];
+  const older = events.some((e) => e.type === 'say') ? recentJokes(root, id) : [];
   for (const event of events) {
-    const twin = event.type === 'say' && sameJoke(event.text, readEvents(race.folder).filter((e) => e.type === 'say').map((e) => e.text));
-    if (twin) reply.push(`Someone already joked about ${twin}, so that line was not saved. Find something of your own, or say nothing.`);
+    const twin = event.type === 'say' && sameJoke(event.text, [...readEvents(race.folder).filter((e) => e.type === 'say').map((e) => e.text), ...older]);
+    if (twin) reply.push(`Someone already joked about ${twin}, here or in an earlier race, so that line was not saved. Find something of your own, or say nothing.`);
     else appendEvent(race.folder, event);
   }
   if (who === SABOTEUR) {

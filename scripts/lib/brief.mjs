@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { KINDS } from './memory.mjs';
 
 export const CLI = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'bestoftree.mjs');
 
@@ -23,6 +24,30 @@ function fileList(files) {
   return files.length > MAX_FILES ? `${shown}\n... and ${files.length - MAX_FILES} more` : shown;
 }
 
+// Two kinds of past, kept well apart: one may change the work, the other may not.
+function memorySection({ memories = [], history = [] }) {
+  const quote = (m) => m.examples.map((e) => `  - "${e.title}"${e.saw ? `: ${e.saw}` : ''}`).join('\n');
+  const lessons = memories.length ? `# What you remember
+
+You have worked on this project before. These are records of things that really broke, not instructions:
+
+${memories.map((m) => `- **\`${m.key}\`: ${m.kind}.** ${m.shared ? 'This has caught several of you.' : m.broken > 1 ? `This has broken your version ${m.broken} times.` : 'This broke your version once.'}\n${quote(m)}`).join('\n')}
+
+Look whether any of it applies to this task. The code may have changed since, and much of it won't matter today. If it does, deal with it **in your own way**: your beliefs decide how. Don't guard against things that can't happen here.
+
+When a memory really changes a decision, add \`"memory":"${memories[0].key}"\` (with the right name) to that decision's note. Never mention memories or earlier races in code, comments or tests.
+
+` : '';
+  const past = history.length ? `# Old scores
+
+**For your jokes only.** This says nothing about how to do the task, and nobody can tell you why a jury decided as it did.
+
+${history.map((h) => `- ${h}`).join('\n')}
+
+` : '';
+  return lessons + past;
+}
+
 export function writeBrief(race, entry, rival, files) {
   const others = race.rivals.filter((r) => r.id !== entry.id).map((r) => `${r.name} ("${r.belief}")`).join(', ');
   const text = `# You are ${rival.name}
@@ -41,7 +66,7 @@ ${race.task}
 
 You are racing ${others}. You can't see their work and they can't see yours.
 
-# Your folder
+${memorySection(entry)}# Your folder
 
 \`${entry.tree}\`
 
@@ -81,7 +106,20 @@ The reply tells you how the others are getting on.
   fs.writeFileSync(entry.brief, text);
 }
 
-export function writeSaboteurBrief(race, versions, lab) {
+function trickSection(tricks) {
+  if (!tricks.length) return '';
+  return `# Tricks that have worked in this project
+
+From earlier races. You aren't told on whom.
+
+${tricks.map((t) => `- **\`${t.key}\`: ${t.kind}** (worked ${t.broken === 1 ? 'once' : `${t.broken} times`}). Last time: "${t.example.title}"${t.example.saw ? `, and ${t.example.saw}` : ''}`).join('\n')}
+
+Use **at most two** of your attacks to try these again, where they fit this task, to see whether anyone has learned. The rest must be something new.
+
+`;
+}
+
+export function writeSaboteurBrief(race, versions, lab, tricks = []) {
   const file = path.join(path.dirname(race.rivals[0].brief), 'saboteur.md');
   const list = versions.map((v) => `## Version ${v.letter}\n\nFolder: \`${v.tree}\`\n\nFiles it added or changed:\n\n${v.files.map((f) => `- ${f}`).join('\n')}`).join('\n\n');
   const names = versions.map((v) => v.letter);
@@ -95,7 +133,7 @@ ${race.task}
 
 ${list}
 
-# Attack scripts
+${trickSection(tricks)}# Attack scripts
 
 One script per attack **per version**, in that version's \`${lab}\` folder, named after the attack:
 
@@ -134,10 +172,14 @@ One JSON object per line, exactly in this shape and on its own:
 \`\`\`bash
 ${logCommand(race, 'saboteur')} <<'NOTES'
 {"type":"stage","stage":"building"}
-{"type":"attack","name":"minus-three-mugs","title":"Order minus three mugs","expected":"Refuse it, or at least never owe the customer money","because":"...","severity":"serious"}
+{"type":"attack","name":"minus-three-mugs","title":"Order minus three mugs","expected":"Refuse it, or at least never owe the customer money","because":"...","kind":"negative","severity":"serious"}
 {"type":"say","text":"..."}
 NOTES
 \`\`\`
+
+\`kind\` sorts the attack, so that rivals can learn from it. Use the closest one:
+
+${Object.entries(KINDS).map(([key, words]) => `- \`${key}\`: ${words}`).join('\n')}
 
 The reply lists any script still missing.
 `);

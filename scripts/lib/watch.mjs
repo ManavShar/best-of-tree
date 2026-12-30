@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { openPage, renderPage, startServer } from './page.mjs';
 import { buildView } from './view.mjs';
+import { KINDS } from './memory.mjs';
 import { raceFolder, readJson, writeJson } from './race.mjs';
 import { makeShareable } from './share.mjs';
 
@@ -34,8 +35,9 @@ export const watchDemo = async ({ open }) => told(await startServer(['demo'], pr
 export function savePage(root, id) {
   const file = path.join(raceFolder(root, id), 'race.html');
   const view = buildView(root, id);
-  // This file is about one race, so it leaves out what you bet on in others.
+  // This file is about one race, so it leaves out what happened in others.
   view.record.bets = [];
+  view.memories = Object.fromEntries(Object.entries(view.memories).map(([rival, list]) => [rival, list.map((m) => ({ ...m, ...(!KINDS[m.key] && { kind: KINDS.other }), examples: [] }))]));
   fs.writeFileSync(file, renderPage(view, { mode: 'saved' }).html);
   return file;
 }

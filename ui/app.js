@@ -176,13 +176,15 @@ function placeMarks() {
       e.node.style.setProperty('--dark', `color-mix(in oklab, ${color} 62%, #10151a)`);
       e.node.style.setProperty('--room', `${node.room}px`);
       e.node.style.setProperty('--push', `${node.push}px`);
-      if (e.for === node.label + node.question) return;
-      e.for = node.label + node.question;
+      const recalled = (node.decisions || []).some((id) => decisionOf(id)?.memory);
+      const key = node.label + node.question + recalled;
+      if (e.for === key) return;
+      e.for = key;
       const words = node.kind === 'silent' ? 'not logged' : node.label;
       const who = list(node.rivals.map((id) => bare(rivalOf(id).name)));
-      e.node.replaceChildren(el('button', { type: 'button', 'aria-label': `${node.question} ${who}: ${words}. Show the details.`, on: { click: () => (node.row ? showSplit(node.row) : showOwn(node)) } },
+      e.node.replaceChildren(el('button', { type: 'button', 'aria-label': `${node.question} ${who}: ${words}.${recalled ? ' Learned from an earlier race.' : ''} Show the details.`, on: { click: () => (node.row ? showSplit(node.row) : showOwn(node)) } },
         el('i', { cls: 'dot' }),
-        el('span', { cls: 'words' }, node.kind === 'own' || node.kind === 'shared' ? el('small', {}, node.question) : null, el('b', {}, words))));
+        el('span', { cls: 'words' }, node.kind === 'own' || node.kind === 'shared' ? el('small', {}, node.question) : null, el('b', {}, recalled && el('span', { cls: 'recalled', title: 'Learned from an earlier race' }, sign('rings')), words))));
     }, (node.decisions || []).map((d) => `node:${d}`));
     place(entry, node.x, node.y);
     fresh.push(entry);
@@ -496,7 +498,7 @@ function dressSaboteur() {
   }
   const chips = state.attacks.map((attack) => {
     const hits = state.rivals.filter((r) => r.breaks.some((b) => b.name === attack.name)).length;
-    const result = !attack.results ? '' : hits ? `Got into ${hits} of ${Object.keys(attack.results).length}` : 'Nobody fell for it';
+    const result = !attack.results ? '' : hits ? `${attack.old ? 'Old trick, got' : 'Got'} into ${hits} of ${Object.keys(attack.results).length}` : attack.learned ? 'Old trick. They’ve learned' : attack.old ? 'Old trick. Nobody fell for it' : 'Nobody fell for it';
     return el('button', { type: 'button', cls: `chip ${!attack.results ? 'waiting' : hits ? 'hit' : 'held'}`, on: { click: () => showAttack(attack.name) } }, el('b', {}, attack.title), result && el('small', {}, result));
   });
   put(home, el('h2', {}, sign('saboteur'), 'The Saboteur'), chips.length ? el('div', { cls: 'chips' }, chips) : el('p', { cls: 'busy' }, 'Reading every version'), bubble);
@@ -566,7 +568,13 @@ const attackLink = (name) => {
   return attack && el('button', { type: 'button', cls: 'got-in', on: { click: () => showAttack(name) } }, sign('crack'), el('span', {}, el('small', {}, 'The Saboteur got in'), attack.title));
 };
 const decisionOf = (id) => state.rivals.flatMap((r) => r.decisions).find((d) => d.id === id);
-const decisionBody = (d) => [line('Why', d.why), line('Turned down', d.over), d.file && el('p', { cls: 'cite' }, d.file)];
+// Where experience came in. A replay only knows that it did.
+function recollection(d) {
+  if (!d.memory) return null;
+  const m = (view.memories?.[d.rival] || []).find((x) => x.key === d.memory);
+  return el('div', { cls: 'recollection' }, sign('rings'), el('div', {}, el('small', {}, 'Learned from an earlier race'), m && el('b', {}, `${m.kind[0].toUpperCase()}${m.kind.slice(1)}`), m?.examples.map((e) => el('p', {}, `${e.title}${e.saw ? `: ${e.saw}` : ''}`))));
+}
+const decisionBody = (d) => [recollection(d), line('Why', d.why), line('Turned down', d.over), d.file && el('p', { cls: 'cite' }, d.file)];
 
 function showOwn(node) {
   const d = decisionOf(node.decisions[0]);
@@ -589,6 +597,7 @@ function showAttack(name) {
   open(attack().title, 'saboteur', 'var(--danger)', () => {
     const a = attack();
     return [
+      a.old && el('p', { cls: 'lede' }, a.kind ? `An old trick. It has worked in this project before: ${a.kind}.` : 'An old trick. It has worked in this project before.'),
       line('What should happen', a.expected),
       line('Why that matters', a.because),
       !a.results ? el('p', { cls: 'lede' }, 'Being written and tried. Nothing is proven until the race has run it twice on every version.') : state.rivals.map((r) => {
@@ -627,6 +636,10 @@ function showRival(id) {
       result && el('p', { cls: 'lede' }, `${statusOf({ ...r, out: null, pick: false, favourite: false, chosen: false }, state)[0]}. ${result.files} ${result.files === 1 ? 'file' : 'files'}, ${result.added} lines added, ${result.removed} removed${result.tokens ? `, ${result.tokens.toLocaleString('en-US')} new tokens` : ''}. ${result.changedTests?.length ? ORIGINALS[result.originalTests] || '' : ''}`),
       state.judged && pointList(view.verdict.points[id] || []),
       r.breaks.map((b) => attackLink(b.name)),
+      (view.memories?.[id] || []).length > 0 && [el('h3', {}, 'What they remember'), view.memories[id].map((m) => el('section', { cls: 'card memory', vars: { '--c': r.color } },
+        el('b', {}, `${m.kind[0].toUpperCase()}${m.kind.slice(1)}`),
+        el('p', {}, m.shared ? 'A trap that has caught several of them.' : `Broken by it ${m.broken === 1 ? 'once' : `${m.broken} times`}. ${m.heldSince >= 3 ? 'Has learned: it held every time since.' : m.heldSince ? `Has held ${m.heldSince === 1 ? 'once' : 'twice'} since.` : 'Hasn’t held against it since.'}`),
+        m.examples.map((e) => el('p', { cls: 'was' }, `${e.title}${e.saw ? `: ${e.saw}` : ''}`))))],
       el('h3', {}, 'Decisions'),
       r.decisions.length ? r.decisions.map((d) => el('section', { cls: 'card', vars: { '--c': r.color } }, el('small', {}, d.question), el('p', { cls: 'choice' }, d.choice), decisionBody(d))) : el('p', {}, 'None logged yet.'),
       r.says.length > 0 && [el('h3', {}, 'Overheard'), r.says.map((s) => el('blockquote', {}, s.text))],

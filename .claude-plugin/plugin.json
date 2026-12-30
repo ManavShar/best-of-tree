@@ -1,6 +1,6 @@
 {
   "name": "best-of-tree",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Give Claude Code one task. Rival developers with different beliefs each build it, and you see where their decisions split and what each one led to.",
   "author": {
     "name": "Best of Tree contributors"
@@ -26,6 +26,12 @@
       "type": "boolean",
       "title": "Offer a bet",
       "description": "Ask who you think the jury will pick, and keep a record of how good your judgement is.",
+      "default": true
+    },
+    "memory": {
+      "type": "boolean",
+      "title": "Rivals remember",
+      "description": "Let rivals learn from what broke their versions in earlier races of the same project.",
       "default": true
     }
   }

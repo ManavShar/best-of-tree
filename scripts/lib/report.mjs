@@ -1,5 +1,6 @@
-import { loadRace, readEvents, readResults, readMap, readUsage, SABOTEUR, JURORS } from './race.mjs';
+import { loadRace, readEvents, readResults, readMap, readUsage, decisionsOf, SABOTEUR, JURORS } from './race.mjs';
 import { readSabotage, readVersions } from './sabotage.mjs';
+import { learnedFrom } from './view.mjs';
 import { readVerdictFile } from './jury.mjs';
 import { settled, REASONS } from './bets.mjs';
 
@@ -66,6 +67,8 @@ const OUTCOMES = { broke: 'BROKE', held: 'held', unproven: 'not proven', 'not tr
 const rulingOn = (verdict, attack, rivalId) => verdict?.rulings.find((r) => r.attack === attack.name && r.rival === rivalId);
 const dismissed = (verdict, attack, rivalId) => rulingOn(verdict, attack, rivalId)?.ruling === 'dismissed';
 
+const oldTrick = (folder, attack) => attack.kind !== 'other' && (readVersions(folder)?.tricks || []).includes(attack.kind);
+
 function sabotageSection(race, sabotage, verdict, folder) {
   const out = ['WHAT THE SABOTEUR FOUND', ''];
   // An attack that never worked on anyone says nothing about anyone.
@@ -75,7 +78,7 @@ function sabotageSection(race, sabotage, verdict, folder) {
   const survived = useful.filter((a) => Object.values(a.results).every((r) => r.outcome === 'held'));
   const mixed = useful.filter((a) => !survived.includes(a));
   if (mixed.length) {
-    out.push(...byRival(rivals, mixed.map((item) => ({ head: item.title, item })), (attack, r) => {
+    out.push(...byRival(rivals, mixed.map((item) => ({ head: `${oldTrick(folder, item) ? 'Old trick: ' : ''}${item.title}`, item })), (attack, r) => {
       const { outcome } = attack.results[r.id];
       if (outcome !== 'broke') return OUTCOMES[outcome];
       if (dismissed(verdict, attack, r.id)) return 'held (jury threw the break out)';
@@ -84,7 +87,7 @@ function sabotageSection(race, sabotage, verdict, folder) {
   } else {
     out.push('Nothing broke. Every version survived every attack.', '');
   }
-  if (survived.length) out.push(`${mixed.length ? 'Everyone survived' : 'What it tried'}:`, ...survived.map((a) => `  - ${a.title}`), '');
+  if (survived.length) out.push(`${mixed.length ? 'Everyone survived' : 'What it tried'}:`, ...survived.map((a) => `  - ${learnedFrom(race, readVersions(folder), a) ? 'Old trick, and they’ve learned: ' : oldTrick(folder, a) ? 'Old trick: ' : ''}${a.title}`), '');
   for (const attack of useful) {
     const broke = rivals.filter((r) => attack.results[r.id].outcome === 'broke' && !dismissed(verdict, attack, r.id));
     if (!broke.length) continue;
@@ -205,6 +208,12 @@ export function report(root, id) {
       const silent = race.rivals.filter((rival) => !r.cells[rival.id]).map((rival) => rival.name);
       return `  - ${r.question} ${Object.values(r.cells)[0].label}${silent.length ? ` (not logged by ${silent.join(', ')})` : ''}`;
     }), '');
+  }
+
+  const recalled = decisionsOf(race.folder).filter((d) => d.memory);
+  if (recalled.length) {
+    const about = (d) => race.rivals.find((r) => r.id === d.rival).memories.find((m) => m.key === d.memory).kind;
+    out.push('LEARNED FROM EARLIER RACES', '', ...recalled.map((d) => `  ${nameIn(race, d.rival)}, about ${about(d)}: ${d.question} ${d.choice}`), '');
   }
 
   const said = readEvents(race.folder).filter((e) => e.type === 'say');

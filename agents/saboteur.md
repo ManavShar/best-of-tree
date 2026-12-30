@@ -35,7 +35,7 @@ If you're unsure whether the task requires something, say so in `because` and ma
 ## How to work
 
 1. **Read every version properly.** They have different function names and different rules. Find out how each one is meant to be used.
-2. **Choose three to six attacks**, each about a different kind of failure. Prefer the ones most likely to separate the versions. An attack that everyone survives is still a useful result, but don't pad the list.
+2. **Choose three to six attacks**, each about a different kind of failure. Prefer the ones most likely to separate the versions. An attack that everyone survives is still a useful result, but don't pad the list. If your brief lists tricks that have worked in this project, use at most two of them again, adapted to this task, and make the rest new.
 3. **Write every attack for every version**, using each version the way its author intended. The question stays the same and only the calls change. Attacking one version harder than another would make the race unfair.
 4. **Try each script.** Fix the ones that crash. A crash in your script proves nothing. If a version crashes and *that* is the break, catch it on purpose and report what you saw.
 5. **Doubt your own success.** When something breaks, check that it's the version's fault and not your script's. When everything breaks, check twice.
@@ -55,6 +55,8 @@ For each attack: a `name` like `minus-three-mugs`, a `title` of 60 characters at
 
 - **serious**: wrong money, lost data, a security hole, or a crash in ordinary use
 - **minor**: anything else
+
+Also give it a `kind` from the list in your brief. Rivals learn from what broke them, and similar breaks only add up if they carry the same kind. Pick the cause, not the effect: minus six pens that make an order free is `negative`.
 
 A jury will read these notes and see the versions under other letters, so don't name versions by letter in them.
 

@@ -6,6 +6,10 @@ import { loadRivals } from './lib/rivals.mjs';
 import { startRace, finishRace, decisionsOf, loadRace, saveMap, parseMap, chooseVersion, applyVersion, cleanRace, listRaces, measuredCost } from './lib/race.mjs';
 import { logNotes, parseNotes } from './lib/notes.mjs';
 import { findRoot } from './lib/guard.mjs';
+import path from 'node:path';
+import { listMemories, forget, exportMemories, importMemories } from './lib/memory.mjs';
+import { cleanedFor } from './lib/share.mjs';
+import { HOME } from './lib/project.mjs';
 import { watchRace, watchDemo, savePage, previewReplay } from './lib/watch.mjs';
 import { openBets, placeBet, closeBets, recordOf, settled } from './lib/bets.mjs';
 import { startJury, reachVerdict } from './lib/jury.mjs';
@@ -18,6 +22,7 @@ const HELP = `Best of Tree
   start --rivals a,b,c [options] <<TASK  Set up a race (task on standard input, or --task)
       --test "<command>"                 Use this test command ("" for none)
       --ignore-uncommitted               Race from the last commit anyway
+      --no-memory                        Start without anything learned here before
       --timeout <seconds>                Limit for one test run (default 600)
   watch <race> [--no-open]               Open the race's page, live or afterwards
   replay <race> [--no-open]              Make a version to share, and preview it. To black
@@ -41,6 +46,10 @@ const HELP = `Best of Tree
                                          split | question | rival#1 choice !attack | rival#2 choice
   report <race>                          Show the result
   list                                   Show past races
+  memories                               Show what the rivals remember in this project
+  forget <memory|everything>             Remove a memory for good
+  export                                 Write the memories to a file for a teammate
+  import <file> [--only 1,3] [--yes]     Show what a file holds, or add it with --yes
   clean <race> [--delete-branches]       Remove the copies (branches stay unless you say so)
 `;
 
@@ -59,6 +68,9 @@ const { values, positionals } = parseArgs({
     'no-open': { type: 'boolean' },
     why: { type: 'string' },
     hide: { type: 'boolean' },
+    yes: { type: 'boolean' },
+    only: { type: 'string' },
+    'no-memory': { type: 'boolean' },
     help: { type: 'boolean', short: 'h' },
   },
 });
@@ -77,13 +89,14 @@ const commands = {
       rivals: (values.rivals || '').split(',').map((s) => s.trim()).filter(Boolean),
       test: values.test,
       ignoreUncommitted: values['ignore-uncommitted'],
+      memory: !values['no-memory'],
       timeoutMs,
     });
     show({
       race: started.id,
       testCommand: started.testCommand,
       testsBeforeRace: started.baseline.status,
-      rivals: started.rivals.map(({ id, name, brief }) => ({ id, name, brief })),
+      rivals: started.rivals.map(({ id, name, brief, memories }) => ({ id, name, brief, remembers: memories.map((m) => m.kind) })),
     });
   },
   log() {
@@ -130,6 +143,17 @@ const commands = {
   watch: async () => show(await watchRace(projectRoot(process.cwd()), race, { open: !values['no-open'] })),
   replay: async () => show(await previewReplay(projectRoot(process.cwd()), race, { hide: values.hide ? stdin().split('\n') : [], open: !values['no-open'] })),
   demo: async () => show(await watchDemo({ open: !values['no-open'] })),
+  memories: () => show(listMemories(projectRoot(process.cwd()))),
+  forget: () => show(forget(projectRoot(process.cwd()), race || '')),
+  export() {
+    const root = projectRoot(process.cwd());
+    const file = path.join(root, HOME, 'memories-to-share.json');
+    fs.rmSync(file, { force: true });
+    const data = cleanedFor(root, listRaces(root), (clean) => exportMemories(root, clean));
+    fs.writeFileSync(file, `${JSON.stringify(data, null, 2)}\n`);
+    show({ file, memories: data.memories });
+  },
+  import: () => show(importMemories(projectRoot(process.cwd()), path.resolve(race || ''), { sure: values.yes, only: values.only })),
   list: () => show(listRaces(projectRoot(process.cwd()))),
   clean: () => show(cleanRace(projectRoot(process.cwd()), race, { deleteBranches: values['delete-branches'] })),
 };

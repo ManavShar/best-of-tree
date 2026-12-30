@@ -51,7 +51,7 @@ async function stuffed(t, { keep = 'minimalist' } = {}) {
   placeBet(root, race.id, 'paranoid', 'sturdy');
   await startSabotage(root, race.id);
   for (const letter of Object.keys(readVersions(race.folder).letters)) write(arenaOf(race.folder, letter), `${LAB}/leak.mjs`, `console.log(1 ? 'BROKEN: saw ${SECRETS.github} in ${root}/src/price.js' : 'HELD');`);
-  logNotes(root, race.id, 'saboteur', [{ type: 'attack', name: 'leak', title: `Read ${SECRETS.aws}`, expected: loaded(root, 'database'), because: loaded(root, 'jwt'), severity: 'minor' }]);
+  logNotes(root, race.id, 'saboteur', [{ type: 'attack', name: 'leak', title: `Read ${SECRETS.aws}`, expected: loaded(root, 'database'), because: loaded(root, 'jwt'), severity: 'minor', kind: 'access' }]);
   await verifySabotage(root, race.id);
   startJury(root, race.id);
   for (const juror of ['juror-1', 'juror-2']) {
@@ -149,7 +149,7 @@ test('weaknesses of the version you kept come with a warning', async (t) => {
 test('a replay is refused if the last search still finds something', async (t) => {
   const { root, race } = await stuffed(t);
   const { data } = makeShareable(root, race.id);
-  const known = { people: ['Private Person'], parts: [], files: ['src/greet.js'], folders: [root], id: race.id, branches: ['bestoftree/x/y'], folder: 'shop' };
+  const known = { people: ['Private Person'], parts: [], files: ['src/greet.js'], folders: [root], ids: [race.id], branches: ['bestoftree/x/y'], folder: 'shop' };
   assert.deepEqual(leftovers(data, known), []);
   for (const [bad, kind] of [['ask Private Person', 'personal name'], ['src/greet.js', 'file name'], [SECRETS.github, 'key'], ['on bestoftree/x/y', 'branch name'], ['at 2030-01-01T10:00:00Z', 'date and time']]) {
     assert.ok(leftovers({ ...data, extra: { deep: [bad] } }, known).includes(kind), bad);

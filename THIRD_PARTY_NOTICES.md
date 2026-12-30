@@ -2,6 +2,9 @@
 
 ## ECC
 
+The idea that rivals' memories grow and fade with evidence comes from ECC's
+continuous learning. No code was copied for it.
+
 `scripts/lib/git.mjs` adapts the hermetic git environment and runner from
 [ECC](https://github.com/affaan-m/ECC) (`scripts/lib/worktree-lifecycle/git.js`),
 `scripts/lib/page.mjs` adapts its check that a local page is only read from the

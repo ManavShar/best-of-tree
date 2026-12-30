@@ -35,7 +35,7 @@ async function raced(t, { broken = [], attack = true } = {}) {
 let owed; try { owed = price(-3); } catch { owed = 0; }
 console.log(owed < 0 ? 'BROKEN: owed ' + owed : 'HELD: refused');`;
     for (const letter of Object.keys(readVersions(race.folder).letters)) write(arenaOf(race.folder, letter), `${LAB}/minus.mjs`, script);
-    logNotes(root, race.id, 'saboteur', [{ type: 'attack', name: 'minus', title: 'Order minus three', expected: 'Refuse it', because: 'money', severity: 'serious' }]);
+    logNotes(root, race.id, 'saboteur', [{ type: 'attack', name: 'minus', title: 'Order minus three', expected: 'Refuse it', because: 'money', severity: 'serious', kind: 'negative' }]);
     await verifySabotage(root, race.id);
   }
   return { root, race };
