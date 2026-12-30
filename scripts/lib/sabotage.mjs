@@ -54,6 +54,7 @@ export async function startSabotage(root, id) {
     const versions = Object.entries(letters).map(([letter, rivalId]) => ({ letter, tree: path.join(home, letter), files: results.rivals.find((r) => r.id === rivalId).files }));
     const brief = writeSaboteurBrief(race, versions, LAB);
     writeJson(versionsFile(race.folder), { box, letters, skipped });
+    appendEvent(race.folder, { type: 'called', who: 'saboteur' });
     return { race: id, brief, lockedBox: box, versions: Object.keys(letters), skipped };
   } catch (error) {
     removeCopies(root, letters, home);

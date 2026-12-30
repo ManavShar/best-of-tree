@@ -95,7 +95,7 @@ const endsWithHeredoc = (lines, word) => lines.length > 2 && lines.indexOf(word)
 // a version to the user's own files.
 const RACE = String.raw`\d{8}-\d{6}-[a-z0-9-]+`;
 const LIMIT = String.raw`(?: --timeout \d{1,5})?`;
-const PLAIN = new RegExp(`^(?:cast|list|(?:finish|decisions|report|sabotage|verify|jury|verdict) ${RACE}${LIMIT}|choose ${RACE} [a-z-]+)$`);
+const PLAIN = new RegExp(`^(?:cast|list|(?:finish|decisions|report|sabotage|verify|jury|verdict) ${RACE}${LIMIT}|(?:watch ${RACE}|demo)(?: --no-open)?|choose ${RACE} [a-z-]+)$`);
 export function isRaceCommand(command) {
   const lines = String(command).trim().split('\n');
   const prefix = `node "${CLI}" `;

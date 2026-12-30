@@ -29,6 +29,7 @@ export function startJury(root, id) {
   if (targets.length < 2) {
     const verdict = { rulings: [], ruledOut: skipped, recommended: targets.length ? { id: targets[0], margin: 'only one left' } : null, split: [], jurors: [] };
     writeJson(verdictFile(folder), verdict);
+    appendEvent(folder, { type: 'verdict' });
     return { race: id, jurors: [], note: targets.length ? 'Only one version is left standing, so there is nothing to compare.' : 'No version is left standing.' };
   }
 
@@ -61,6 +62,7 @@ export function startJury(root, id) {
       briefs.push({ juror, brief: writeJurorBrief(race, juror, versions, attacks, { changes: CHANGES, attacked: Boolean(sabotage) }) });
     }
     writeJson(benchFile(folder), bench);
+    appendEvent(folder, { type: 'called', who: 'jury' });
   } catch (error) {
     for (const juror of JURORS) removeCopies(root, bench[juror]?.letters, seatOf(folder, juror));
     throw error;

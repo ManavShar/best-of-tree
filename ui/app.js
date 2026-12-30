@@ -1,0 +1,662 @@
+import { stateAt, nowLine, pace, layout, ease, mixSamples, bare, list } from './model.js';
+import { sign } from './symbols.js';
+import { LOOKS, drawStrike } from './looks.js';
+
+const $ = (id) => document.getElementById(id);
+const still = matchMedia('(prefers-reduced-motion: reduce)');
+const LOOK_NAMES = { tree: 'Glowing tree', space: 'Space', transit: 'Transit map', ink: 'Ink on paper' };
+
+// Everything shown goes through here as plain text, never as markup.
+function el(tag, props = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(props)) {
+    if (value === undefined || value === null || value === false) continue;
+    if (key === 'on') for (const [name, run] of Object.entries(value)) node.addEventListener(name, run);
+    else if (key === 'vars') for (const [name, v] of Object.entries(value)) node.style.setProperty(name, v);
+    else node.setAttribute(key === 'cls' ? 'class' : key, value === true ? '' : value);
+  }
+  node.append(...children.flat(3).filter((c) => c !== null && c !== undefined && c !== false && c !== ''));
+  return node;
+}
+
+const { mode, view: loaded } = JSON.parse($('data').textContent);
+let view = loaded;
+let count = mode === 'demo' ? 1 : view.events.length;
+let state = stateAt(view, count);
+let look = 'tree';
+let scene = null;
+let before = null;
+let moved = { at: -1e9, for: 1 };
+let playing = mode === 'demo';
+let nextAt = performance.now() + 1600;
+let waits = pace(view);
+let gone = false;
+let reading = false;
+let judgedAt = -1e9;
+let struckAt = -1e9;
+let hushing;
+let openPanel = null;
+const anim = {};
+const seconds = () => performance.now() / 1000;
+const rivalOf = (id) => state.rivals.find((r) => r.id === id);
+
+// ------------------------------------------------------------ remembering the look
+
+function savedLook() {
+  try {
+    const cookie = /(?:^|; )bot_look=(\w+)/.exec(document.cookie)?.[1];
+    return cookie || localStorage.getItem('bot_look');
+  } catch {
+    return null;
+  }
+}
+function keepLook(name) {
+  // A cookie, because every race runs on a new port and storage is kept per port.
+  try {
+    document.cookie = `bot_look=${name}; path=/; max-age=31536000; samesite=strict`;
+    localStorage.setItem('bot_look', name);
+  } catch {
+    // Private windows may refuse. The look still changes, it just isn't kept.
+  }
+}
+function setLook(name, keep = true) {
+  look = Object.hasOwn(LOOKS, name) ? name : 'tree';
+  document.documentElement.dataset.look = look;
+  for (const input of $('looks').querySelectorAll('input')) input.checked = input.value === look;
+  if (keep) keepLook(look);
+  arrange(0);
+  paintSky();
+}
+
+// ------------------------------------------------------------ arranging
+
+function arrange(duration = 900) {
+  const stage = $('stage');
+  if (reading || !stage.clientWidth) return;
+  const style = LOOKS[look];
+  const room = (zoom) => ({ width: stage.clientWidth / zoom, height: stage.clientHeight / zoom, up: style.up, rope: style.rope, lines: style.lines });
+  let next = layout(state, room(1));
+  // A little smaller is better than cut off, but never too small to read.
+  const zoom = Math.min(1, Math.max(0.8, Math.min(stage.clientHeight / next.H, stage.clientWidth / next.W)));
+  if (zoom < 1) next = layout(state, room(zoom));
+  next.zoom = zoom;
+  const now = performance.now();
+  const travel = still.matches ? 0 : duration;
+  // If the picture changes size, start from where things are on the screen.
+  const scale = scene ? scene.zoom / zoom : 1;
+  const grown = (p) => ({ x: p.x * scale, y: p.y * scale });
+  before = scene && travel ? {
+    strands: Object.fromEntries(scene.strands.map((s) => [s.id, currentPoints(s, now).map(grown)])),
+    nodes: Object.fromEntries(scene.nodes.map((n) => [n.key, grown(currentAt(n, now))])),
+    root: grown(scene.trunk?.root || scene.root),
+    crotch: grown(scene.trunk?.crotch || scene.crotch),
+  } : null;
+  if (scale !== 1) {
+    $('marks').classList.add('jump');
+    for (const entry of marks.values()) if (entry.x !== undefined) place(entry, entry.x * scale, entry.y * scale);
+  }
+  moved = { at: now, for: Math.max(1, travel) };
+  scene = next;
+  for (const strand of scene.strands) Object.assign(strand, { from: before?.strands[strand.id] });
+  $('scene').style.zoom = zoom;
+  $('scene').style.width = `${scene.W}px`;
+  $('scene').style.height = `${scene.H}px`;
+  $('marks').style.setProperty('--move', `${travel}ms`);
+  $('marks').style.setProperty('--label', `${scene.label}px`);
+  $('marks').style.setProperty('--apart', `${scene.tight - 8}px`);
+  const art = $('art');
+  const ratio = sharpness();
+  if (art.width !== Math.round(scene.W * ratio) || art.height !== Math.round(scene.H * ratio)) {
+    art.width = Math.round(scene.W * ratio);
+    art.height = Math.round(scene.H * ratio);
+  }
+  // Always, because a new zoom can change this while the pixel count stays put.
+  art.style.width = `${scene.W}px`;
+  art.style.height = `${scene.H}px`;
+  if (scale !== 1) {
+    // Reading a size makes the browser take the jump before the journey starts.
+    void $('marks').offsetWidth;
+    $('marks').classList.remove('jump');
+  }
+  placeMarks();
+  draw(now);
+}
+const sharpness = () => Math.min(2, devicePixelRatio || 1) * scene.zoom;
+const progress = (now) => ease(Math.min(1, (now - moved.at) / moved.for));
+const currentPoints = (strand, now) => mixSamples(strand.from, strand.samples, progress(now));
+function currentAt(node, now) {
+  const from = node.from;
+  const t = progress(now);
+  return from && t < 1 ? { x: from.x + (node.x - from.x) * t, y: from.y + (node.y - from.y) * t } : { x: node.x, y: node.y };
+}
+
+// Marks are kept between arrangements, so a decision travels to its new place
+// instead of vanishing and coming back.
+const marks = new Map();
+function mark(key, build, aliases = []) {
+  let entry = marks.get(key);
+  if (!entry) {
+    const old = aliases.find((a) => marks.has(a) && !marks.get(a).used);
+    if (old) {
+      entry = marks.get(old);
+      marks.delete(old);
+      entry.node.replaceChildren();
+    } else {
+      entry = { node: el('div', { cls: 'mark new' }) };
+      $('marks').append(entry.node);
+    }
+    marks.set(key, entry);
+  }
+  entry.used = true;
+  build(entry);
+  return entry;
+}
+function place(entry, x, y) {
+  entry.x = x;
+  entry.y = y;
+  entry.node.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+}
+
+function placeMarks() {
+  for (const entry of marks.values()) entry.used = false;
+  const fresh = [];
+  for (const node of scene.nodes) {
+    node.from = before && (node.decisions?.map((d) => before.nodes[d]).find(Boolean) || before.nodes[node.key]);
+    const entry = mark(`node:${node.key}`, (e) => {
+      const color = node.rivals.length === 1 ? rivalOf(node.rivals[0]).color : 'var(--shared)';
+      const dead = state.judged && node.rivals.every((id) => rivalOf(id).out);
+      e.node.className = `mark node ${node.kind} ${node.side}${dead ? ' dead' : ''}${e.node.classList.contains('new') ? ' new' : ''}`;
+      e.node.style.setProperty('--c', color);
+      e.node.style.setProperty('--dark', `color-mix(in oklab, ${color} 62%, #10151a)`);
+      e.node.style.setProperty('--room', `${node.room}px`);
+      e.node.style.setProperty('--push', `${node.push}px`);
+      if (e.for === node.label + node.question) return;
+      e.for = node.label + node.question;
+      const words = node.kind === 'silent' ? 'not logged' : node.label;
+      const who = list(node.rivals.map((id) => bare(rivalOf(id).name)));
+      e.node.replaceChildren(el('button', { type: 'button', 'aria-label': `${node.question} ${who}: ${words}. Show the details.`, on: { click: () => (node.row ? showSplit(node.row) : showOwn(node)) } },
+        el('i', { cls: 'dot' }),
+        el('span', { cls: 'words' }, node.kind === 'own' || node.kind === 'shared' ? el('small', {}, node.question) : null, el('b', {}, words))));
+    }, (node.decisions || []).map((d) => `node:${d}`));
+    place(entry, node.x, node.y);
+    fresh.push(entry);
+  }
+  for (const level of scene.levels) {
+    const entry = mark(`level:${level.question}`, (e) => {
+      e.node.className = `mark level${e.node.classList.contains('new') ? ' new' : ''}`;
+      e.node.replaceChildren(el('button', { type: 'button', on: { click: () => showSplit(level.row) } }, level.question));
+    });
+    entry.node.style.setProperty('--room', `${level.room}px`);
+    place(entry, level.x, scene.up ? level.y : 8);
+    fresh.push(entry);
+  }
+  for (const strand of scene.strands) {
+    const rival = rivalOf(strand.id);
+    const tag = mark(`tip:${strand.id}`, (e) => {
+      const [words, kind] = statusOf(rival);
+      e.node.className = `mark tip ${kind}${scene.tight ? ' tight' : ''}${e.node.classList.contains('new') ? ' new' : ''}`;
+      e.node.style.setProperty('--c', rival.color);
+      e.node.style.setProperty('--dark', `color-mix(in oklab, ${rival.color} 62%, #10151a)`);
+      const key = rival.name + words + state.hush;
+      if (e.for === key) return;
+      e.for = key;
+      e.node.replaceChildren(el('button', { type: 'button', on: { click: () => showRival(rival.id) } }, el('span', { cls: 'badge' }, sign((rival.pick || rival.favourite) && !state.hush ? 'pick' : rival.id)), el('span', {}, el('b', {}, el('span', { cls: 'the' }, /^The /.test(rival.name) ? 'The ' : ''), rival.name.replace(/^The /, '')), el('small', {}, words))));
+    });
+    place(tag, strand.tip.x, strand.tip.y);
+    fresh.push(tag);
+    for (const b of strand.breaks) {
+      const p = strand.samples[Math.round(b.s * (strand.samples.length - 1))];
+      const entry = mark(`break:${strand.id}:${b.name}`, (e) => {
+        e.node.className = `mark break ${b.severity} ${strand.side}${e.node.classList.contains('new') ? ' new' : ''}`;
+        e.node.replaceChildren(el('button', { type: 'button', 'aria-label': `The Saboteur got into ${bare(rival.name)}: ${b.title}. Show the details.`, title: b.title, on: { click: () => showAttack(b.name) } }, sign('crack')));
+      });
+      const push = b.nth * 27;
+      place(entry, p.x + (scene.up ? (strand.side === 'left' ? push : -push) : push), p.y);
+      fresh.push(entry);
+    }
+  }
+  for (const [key, entry] of marks) {
+    if (entry.used) continue;
+    marks.delete(key);
+    entry.node.classList.add('leaving');
+    setTimeout(() => entry.node.remove(), still.matches ? 0 : 500);
+  }
+  requestAnimationFrame(() => fresh.forEach((e) => e.node.classList.remove('new')));
+}
+
+function statusOf(rival) {
+  if (rival.chosen) return ['Your choice', 'pick'];
+  if (rival.out && seconds() * 1000 >= 0) return ['Ruled out', 'out'];
+  if (state.hush && (rival.pick || rival.favourite)) return ['Still standing', 'alive'];
+  if (rival.pick) return ['The jury’s pick', 'pick'];
+  if (rival.favourite) return ['One juror’s pick', 'pick'];
+  if (rival.result) {
+    if (rival.result.outcome !== 'built') return ['Built nothing', 'out'];
+    if (rival.passed) return [rival.result.tests === 'none' ? 'Finished' : 'Tests pass', 'alive'];
+    return ['Tests fail', 'out'];
+  }
+  return { waiting: ['Reading the project', ''], planning: ['Planning', ''], building: ['Building', ''], testing: ['Testing', ''], done: ['Done', ''], stuck: ['Stuck', 'out'] }[rival.stage] || ['', ''];
+}
+
+// ------------------------------------------------------------ drawing
+
+function paintSky() {
+  const sky = $('sky');
+  const ratio = Math.min(2, devicePixelRatio || 1);
+  sky.width = innerWidth * ratio;
+  sky.height = innerHeight * ratio;
+  const ctx = sky.getContext('2d');
+  ctx.scale(ratio, ratio);
+  const horizon = $('stage').getBoundingClientRect().bottom;
+  LOOKS[look].ground(ctx, innerWidth, innerHeight, reading ? innerHeight * 0.86 : horizon);
+}
+
+function settle(now, dt) {
+  const sinceVerdict = now - judgedAt;
+  for (const rival of state.rivals) {
+    const a = (anim[rival.id] ||= { leaf: 0, out: 0, pick: 0, settled: 0 });
+    const failed = rival.result && !rival.passed;
+    const goal = {
+      leaf: rival.passed ? 1 : 0,
+      out: rival.out && !failed ? 1 : rival.out ? 0.75 : 0,
+      pick: (rival.pick ? 1 : rival.favourite ? 0.55 : 0) * (sinceVerdict > 2700 ? 1 : 0),
+      settled: state.judged ? 1 : 0,
+    };
+    for (const key of Object.keys(goal)) {
+      if (still.matches || dt === null) a[key] = goal[key];
+      else a[key] += (goal[key] - a[key]) * (1 - Math.exp(-dt * (key === 'leaf' ? 1.5 : 1.9)));
+    }
+  }
+}
+
+function draw(now) {
+  if (!scene) return;
+  const ctx = $('art').getContext('2d');
+  const ratio = sharpness();
+  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+  ctx.clearRect(0, 0, scene.W, scene.H);
+  for (const strand of scene.strands) {
+    const rival = rivalOf(strand.id);
+    Object.assign(strand, anim[strand.id], { points: currentPoints(strand, now), busy: !rival.result && ['planning', 'building', 'testing'].includes(rival.stage) });
+  }
+  for (const node of scene.nodes) node.at = currentAt(node, now);
+  const t = progress(now);
+  const between = (a, b) => (a ? { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t } : b);
+  scene.trunk = { root: between(before?.root, scene.root), crotch: between(before?.crotch, scene.crotch) };
+  LOOKS[look].draw(ctx, { ...scene, ...scene.trunk }, still.matches ? 0 : now / 1000);
+  if (now - struckAt < 1600) {
+    for (const strand of scene.strands) for (const b of strand.breaks) drawStrike(ctx, LOOKS[look], scene, strand.points[Math.round(b.s * (strand.points.length - 1))], (now - struckAt) / 1000);
+  }
+}
+
+let previous = 0;
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.1, (now - previous) / 1000);
+  if (document.hidden) return;
+  // With reduced motion there is nothing to redraw between changes.
+  if (still.matches && now - previous < 250) return;
+  previous = now;
+  if (playing && now >= nextAt && count < view.events.length) advance();
+  if (reading) return;
+  settle(now, dt);
+  draw(now);
+}
+
+// ------------------------------------------------------------ moving through the race
+
+function show(next, { quiet = false } = {}) {
+  const was = state;
+  const fresh = view.events.slice(count, next);
+  count = next;
+  state = stateAt(view, count);
+  const now = performance.now();
+  // First the evidence, then the recommendation.
+  clearTimeout(hushing);
+  if (state.judged && !was.judged) {
+    judgedAt = quiet ? -1e9 : now;
+    if (!quiet && !still.matches) {
+      state.hush = true;
+      hushing = setTimeout(() => {
+        state = stateAt(view, count);
+        dressed = '';
+        arrange(0);
+        dress();
+      }, 2900);
+    }
+  }
+  if (state.struck && !was.struck) struckAt = quiet ? -1e9 : now;
+  if (!state.judged) judgedAt = -1e9;
+  const duration = state.map && !was.map ? 2300 : 900;
+  if (quiet) settle(now, null);
+  arrange(quiet ? 0 : duration);
+  dress();
+  if (!quiet) for (const event of fresh) if (event.type === 'say') speak(event);
+}
+function advance() {
+  show(count + 1);
+  nextAt = performance.now() + (waits[count] ?? 0);
+  if (count >= view.events.length && mode !== 'live') playing = false;
+  if (count >= view.events.length) dress();
+}
+function restart() {
+  document.querySelectorAll('.bubble').forEach((b) => b.remove());
+  shut();
+  setReading(false);
+  playing = true;
+  show(1, { quiet: true });
+  nextAt = performance.now() + 1400;
+  dress();
+}
+function skip() {
+  document.querySelectorAll('.bubble').forEach((b) => b.remove());
+  show(view.events.length, { quiet: true });
+  playing = mode === 'live' && !gone;
+  dress();
+}
+function reveal() {
+  shut();
+  setReading(false);
+  const at = view.events.findIndex((e) => e.type === (view.verdict ? 'verdict' : 'map'));
+  if (at < 0) return;
+  playing = true;
+  show(at, { quiet: true });
+  nextAt = performance.now() + 900;
+  dress();
+}
+
+function speak(event) {
+  const time = Math.min(7500, 2600 + event.text.length * 34);
+  const by = event.juror ? 'juror' : event.rival;
+  const bubble = el('div', { cls: 'bubble', role: 'note' }, el('p', {}, event.text));
+  const strand = scene?.strands.find((s) => s.id === by);
+  if (strand && !reading) {
+    marks.get(`tip:${by}`)?.node.querySelector('.bubble')?.remove();
+    const x = strand.tip.x;
+    bubble.classList.add(x < 200 ? 'start' : x > scene.W - 200 ? 'end' : 'mid');
+    bubble.style.setProperty('--c', strand.color);
+    marks.get(`tip:${by}`).node.append(bubble);
+  } else {
+    const home = $(by === 'juror' ? 'jury' : 'saboteur');
+    home.querySelector('.bubble')?.remove();
+    home.append(bubble);
+  }
+  setTimeout(() => {
+    bubble.classList.add('leaving');
+    setTimeout(() => bubble.remove(), 500);
+  }, time);
+}
+
+// ------------------------------------------------------------ the frame around the picture
+
+const put = (node, ...children) => node.replaceChildren(...children.flat(3).filter(Boolean));
+let dressed = '';
+function dress() {
+  $('task').textContent = view.task;
+  const line = nowLine(view, state);
+  if ($('now').textContent !== line) $('now').textContent = line;
+  const { recommended } = view.verdict || {};
+  const why = !state.judged || state.hush ? '' : state.chosen
+    ? recommended ? (recommended.id === state.chosen.rival ? 'The jury recommended it too.' : `The jury recommended ${bare(rivalOf(recommended.id).name)}.`) : ''
+    : recommended
+    ? { clear: 'Both jurors agreed, and neither thought it was close.', close: view.verdict.jurors.length > 1 ? 'Both jurors picked it, but it was close.' : 'Only one juror gave a verdict.', 'only one left': 'It is the only one left standing.' }[recommended.margin]
+    : view.verdict.split.length ? 'Each juror preferred a different one, so this is a real choice.' : 'Every version has a serious problem.';
+  const tail = state.complete && !state.chosen && state.phase === 'mapped' && mode === 'live' ? 'Choose in Claude Code.' : '';
+  if (state.judged || state.phase === 'mapped' || mode !== 'live') $('more').textContent = [why, tail].filter(Boolean).join(' ');
+  else clock();
+
+  const key = JSON.stringify([state.phase, state.attacks.map((a) => [a.name, a.title]), state.struck, state.judged, state.decided, playing, state.complete, state.says.length, gone, state.hush]);
+  if (key !== dressed) {
+    dressed = key;
+    dressSaboteur();
+    dressJury();
+    dressPlayer();
+  }
+  if (reading) tell();
+  if (openPanel) openPanel();
+}
+
+function dressSaboteur() {
+  const home = $('saboteur');
+  const bubble = home.querySelector('.bubble');
+  const over = ['jury', 'judged', 'mapped'].includes(state.phase);
+  if (!state.attacking && !state.struck) {
+    put(home, el('h2', {}, sign('saboteur'), 'The Saboteur'), el('p', {}, over ? 'Did not join this race.' : 'Not called yet.'));
+    return;
+  }
+  const chips = state.attacks.map((attack) => {
+    const hits = state.rivals.filter((r) => r.breaks.some((b) => b.name === attack.name)).length;
+    const result = !attack.results ? '' : hits ? `Got into ${hits} of ${Object.keys(attack.results).length}` : 'Nobody fell for it';
+    return el('button', { type: 'button', cls: `chip ${!attack.results ? 'waiting' : hits ? 'hit' : 'held'}`, on: { click: () => showAttack(attack.name) } }, el('b', {}, attack.title), result && el('small', {}, result));
+  });
+  put(home, el('h2', {}, sign('saboteur'), 'The Saboteur'), chips.length ? el('div', { cls: 'chips' }, chips) : el('p', { cls: 'busy' }, 'Reading every version'), bubble);
+}
+
+function dressJury() {
+  const home = $('jury');
+  const bubble = home.querySelector('.bubble');
+  const seats = [1, 2].map((seat) => {
+    const juror = state.judged && !state.hush && view.verdict.jurors.find((j) => j.seat === seat);
+    const first = juror && rivalOf(juror.ranking[0]);
+    const words = first ? first.name : state.decided.includes(seat) ? 'Has decided' : state.jury && !state.judged ? 'Reading' : '';
+    return el('button', { type: 'button', cls: `seat${words === 'Reading' ? ' busy' : ''}`, disabled: !juror, vars: { '--c': first ? first.color : 'var(--quiet)' }, on: { click: () => showJuror(seat) } }, el('span', { cls: 'badge' }, sign(first ? first.id : 'juror')), el('span', {}, el('b', {}, `Juror ${seat}`), words && el('small', {}, words)));
+  });
+  const none = state.judged && !view.verdict.jurors.length;
+  put(home, el('h2', {}, sign('juror'), 'The Jury'), none ? el('p', {}, 'Was not needed.') : state.jury ? el('div', { cls: 'seats' }, seats) : el('p', {}, state.phase === 'mapped' ? 'Did not sit for this race.' : 'Not called yet.'), bubble);
+}
+
+function dressPlayer() {
+  const button = (name, words, run) => el('button', { type: 'button', on: { click: run } }, sign(name), words);
+  const over = state.complete && (mode !== 'live' || state.map);
+  const shown = [];
+  if (state.says.length) shown.push(button('says', `Overheard (${state.says.length})`, showSays));
+  if (!state.complete) {
+    if (mode !== 'live' || gone) shown.push(playing ? button('pause', 'Pause', () => { playing = false; dress(); }) : button('play', 'Play', () => { playing = true; nextAt = performance.now(); dress(); }));
+    shown.push(button('skip', mode === 'live' && !gone ? 'Catch up' : 'Skip to the end', skip));
+  } else if (over) {
+    if (state.map || state.judged) shown.push(button('again', 'Play the reveal again', reveal));
+    shown.push(button('play', 'Watch the whole race', restart));
+  }
+  put($('player'), shown);
+}
+
+// ------------------------------------------------------------ the side panel
+
+function open(title, icon, color, build) {
+  const panel = $('panel');
+  const refill = () => {
+    const top = panel.scrollTop;
+    put(panel, el('button', { type: 'button', id: 'shut', 'aria-label': 'Close', on: { click: shut } }, sign('close')), el('h2', { vars: { '--c': color || 'var(--accent)' } }, icon && el('span', { cls: 'badge' }, sign(icon)), title), build());
+    panel.scrollTop = top;
+  };
+  const again = panel.hidden;
+  openPanel = refill;
+  panel.hidden = false;
+  if (again) panel.returnTo = document.activeElement;
+  refill();
+  panel.scrollTop = 0;
+  $('shut').focus({ preventScroll: true });
+}
+function shut() {
+  const panel = $('panel');
+  if (panel.hidden) return;
+  panel.hidden = true;
+  openPanel = null;
+  if (panel.returnTo?.isConnected) panel.returnTo.focus({ preventScroll: true });
+}
+const who = (id) => {
+  const r = rivalOf(id);
+  return el('button', { type: 'button', cls: 'who', vars: { '--c': r.color }, on: { click: () => showRival(id) } }, el('span', { cls: 'badge' }, sign(id)), r.name);
+};
+const line = (label, text) => text && el('p', { cls: 'line' }, el('small', {}, label), text);
+const attackLink = (name) => {
+  const attack = state.attacks.find((a) => a.name === name);
+  return attack && el('button', { type: 'button', cls: 'got-in', on: { click: () => showAttack(name) } }, sign('crack'), el('span', {}, el('small', {}, 'The Saboteur got in'), attack.title));
+};
+const decisionOf = (id) => state.rivals.flatMap((r) => r.decisions).find((d) => d.id === id);
+const decisionBody = (d) => [line('Why', d.why), line('Turned down', d.over), d.file && el('p', { cls: 'cite' }, d.file)];
+
+function showOwn(node) {
+  const d = decisionOf(node.decisions[0]);
+  open(d.question, d.rival, rivalOf(d.rival).color, () => el('section', { cls: 'card', vars: { '--c': rivalOf(d.rival).color } }, who(d.rival), el('p', { cls: 'choice' }, d.choice), decisionBody(d)));
+}
+function showSplit(row) {
+  open(row.question, null, null, () => [
+    el('p', { cls: 'lede' }, row.result === 'agree' ? 'They all answered this the same way.' : 'This is where they went different ways.'),
+    state.rivals.map((r) => {
+      const cell = row.cells[r.id];
+      if (!cell) return el('section', { cls: 'card silent', vars: { '--c': r.color } }, who(r.id), el('p', {}, 'Did not log a decision about this.'));
+      const d = decisionOf(cell.decision);
+      return el('section', { cls: 'card', vars: { '--c': r.color } }, who(r.id), el('p', { cls: 'choice' }, cell.label), d && line('In its own words', d.choice), d && decisionBody(d), (cell.brokenBy || []).filter((n) => r.breaks.some((b) => b.name === n)).map(attackLink));
+    }),
+  ]);
+}
+const OUTCOME = { broke: 'Got in', held: 'Held', unproven: 'Not proven', 'not tried': 'Not tried' };
+function showAttack(name) {
+  const attack = () => state.attacks.find((a) => a.name === name);
+  open(attack().title, 'saboteur', 'var(--danger)', () => {
+    const a = attack();
+    return [
+      line('What should happen', a.expected),
+      line('Why that matters', a.because),
+      !a.results ? el('p', { cls: 'lede' }, 'Being written and tried. Nothing is proven until the race has run it twice on every version.') : state.rivals.map((r) => {
+        const result = a.results[r.id];
+        if (!result) return null;
+        const ruling = state.judged && view.verdict.rulings.find((x) => x.attack === name && x.rival === r.id);
+        const thrown = ruling?.ruling === 'dismissed';
+        return el('section', { cls: `card ${result.outcome}`, vars: { '--c': r.color } }, who(r.id), el('p', { cls: 'choice' }, thrown ? 'Got in, but the jury threw it out' : OUTCOME[result.outcome], result.outcome === 'broke' && !thrown ? ` (${ruling?.ruling || a.severity})` : ''), line('What happened', result.saw), ruling && line(ruling.agreed ? 'The jury' : 'The jury, though the jurors disagreed', ruling.why));
+      }),
+      a.results && el('p', { cls: 'lede' }, `The race ran each script twice, ${view.sabotage.box ? 'in a locked box with no internet' : 'without a locked box'}.${state.judged && view.verdict.rulings.length ? '' : ' How serious it is, is only the Saboteur’s opinion so far.'}`),
+    ];
+  });
+}
+const pointList = (points) => points.length > 0 && el('ul', { cls: 'points' }, points.map((p) => el('li', { cls: p.side }, el('span', {}, p.point), el('small', { cls: 'cite' }, p.cite.replace(/^attack:/, 'attack: ').replace(/^tests$/, 'test results'), p.both ? ', both jurors' : ''))));
+function showJuror(seat) {
+  const juror = view.verdict.jurors.find((j) => j.seat === seat);
+  open(`Juror ${seat}`, 'juror', null, () => [
+    el('p', { cls: 'choice' }, `“${juror.why}”`),
+    el('p', { cls: 'lede' }, juror.margin === 'clear' ? 'Did not think it was close.' : 'Thought it was close.', ' Judged without knowing who wrote what.'),
+    juror.ranking.map((id, i) => el('section', { cls: 'card', vars: { '--c': rivalOf(id).color } }, el('p', { cls: 'rank' }, `${i + 1}`), who(id), pointList(juror.points.filter((p) => p.rival === id)))),
+  ]);
+}
+const ORIGINALS = { passed: 'It edited existing tests. The original versions still pass.', failed: 'It edited existing tests, and the original versions fail on its code.', timeout: 'It edited existing tests. The originals did not finish.', none: '' };
+function showRival(id) {
+  open(rivalOf(id).name, id, rivalOf(id).color, () => {
+    const r = rivalOf(id);
+    const { result } = r;
+    return [
+      el('p', { cls: 'choice' }, `“${r.belief}”`),
+      r.out && el('p', { cls: 'verdict out' }, `Ruled out: ${r.out}.`),
+      r.pick && el('p', { cls: 'verdict' }, 'Recommended by the jury.'),
+      result && el('p', { cls: 'lede' }, `${statusOf({ ...r, out: null, pick: false, favourite: false, chosen: false })[0]}. ${result.files} ${result.files === 1 ? 'file' : 'files'}, ${result.added} lines added, ${result.removed} removed${result.tokens ? `, ${result.tokens.toLocaleString('en-US')} new tokens` : ''}. ${result.changedTests?.length ? ORIGINALS[result.originalTests] || '' : ''}`),
+      state.judged && pointList(view.verdict.points[id] || []),
+      r.breaks.map((b) => attackLink(b.name)),
+      el('h3', {}, 'Decisions'),
+      r.decisions.length ? r.decisions.map((d) => el('section', { cls: 'card', vars: { '--c': r.color } }, el('small', {}, d.question), el('p', { cls: 'choice' }, d.choice), decisionBody(d))) : el('p', {}, 'None logged yet.'),
+      r.says.length > 0 && [el('h3', {}, 'Overheard'), r.says.map((s) => el('blockquote', {}, s.text))],
+      result?.branch && el('p', { cls: 'cite' }, `Branch: ${result.branch}`),
+    ];
+  });
+}
+const speaker = (s) => (s.juror ? 'A juror' : s.rival === 'saboteur' ? 'The Saboteur' : rivalOf(s.rival)?.name || '');
+function lettersLine() {
+  const letters = Object.entries(view.sabotage?.letters || {}).filter(([, id]) => rivalOf(id));
+  return state.struck && letters.length > 0 && el('p', { cls: 'lede' }, `To the Saboteur, ${list(letters.map(([letter, id]) => `${letter} was ${bare(rivalOf(id).name)}`))}.`);
+}
+function showSays() {
+  open('Overheard', 'says', null, () => [state.says.map((s) => el('blockquote', { vars: { '--c': rivalOf(s.rival)?.color || 'var(--quiet)' } }, s.text, el('cite', {}, speaker(s)))), lettersLine()]);
+}
+
+// ------------------------------------------------------------ the same race as text
+
+function tell() {
+  const rows = (state.map || []);
+  put($('story'),
+    el('h2', {}, 'The versions'),
+    el('ul', { cls: 'plain' }, state.rivals.map((r) => el('li', { vars: { '--c': r.color } }, who(r.id), ` ${statusOf(r)[0]}. `, r.out ? `${r.out[0].toUpperCase()}${r.out.slice(1)}. ` : '', `Believes: ${r.belief}`))),
+    rows.length > 0 && [el('h2', {}, 'Where they split'), el('div', { cls: 'scroll' }, el('table', {},
+      el('thead', {}, el('tr', {}, el('th', {}, 'Decision'), state.rivals.map((r) => el('th', { scope: 'col' }, r.name)))),
+      el('tbody', {}, rows.map((row) => el('tr', {}, el('th', { scope: 'row' }, el('button', { type: 'button', cls: 'link', on: { click: () => showSplit(row) } }, row.question), row.result === 'agree' && el('small', {}, 'They agreed')), state.rivals.map((r) => {
+        const cell = row.cells[r.id];
+        const got = (cell?.brokenBy || []).filter((n) => r.breaks.some((b) => b.name === n));
+        return el('td', {}, cell ? cell.label : el('i', {}, 'not logged'), got.length > 0 && el('small', { cls: 'hit' }, `Saboteur got in: ${list(got.map((n) => state.attacks.find((a) => a.name === n).title))}`));
+      }))))))],
+    !rows.length && [el('h2', {}, 'Decisions so far'), state.rivals.map((r) => [el('h3', {}, r.name), r.decisions.length ? el('ul', {}, r.decisions.map((d) => el('li', {}, `${d.question} ${d.choice}`))) : el('p', {}, 'None logged yet.')])],
+    state.attacks.length > 0 && [el('h2', {}, 'The Saboteur’s attacks'), el('ul', {}, state.attacks.map((a) => el('li', {}, el('button', { type: 'button', cls: 'link', on: { click: () => showAttack(a.name) } }, a.title), ': ', !a.results ? 'being tried' : list(state.rivals.filter((r) => a.results[r.id]).map((r) => `${bare(r.name)} ${r.breaks.some((b) => b.name === a.name) ? 'was broken' : a.results[r.id].outcome === 'unproven' ? 'not proven' : 'held'}`)))))],
+    state.judged && view.verdict.jurors.length > 0 && [el('h2', {}, 'The jury'), el('p', {}, nowLine(view, { ...state, chosen: null })), view.verdict.jurors.map((j) => [el('h3', {}, `Juror ${j.seat}: ${list(j.ranking.map((id) => rivalOf(id).name))}`), el('p', {}, `“${j.why}”`)])],
+    state.says.length > 0 && [el('h2', {}, 'Overheard'), state.says.map((s) => el('blockquote', {}, s.text, el('cite', {}, speaker(s)))), lettersLine()]);
+}
+function setReading(on) {
+  if (reading === on) return;
+  reading = on;
+  document.documentElement.toggleAttribute('data-reading', on);
+  $('story').hidden = !on;
+  $('stage').hidden = on;
+  $('reading').setAttribute('aria-pressed', on);
+  $('reading').textContent = on ? 'Back to the picture' : 'Read as text';
+  if (on) tell();
+  else {
+    settle(performance.now(), null);
+    arrange(0);
+  }
+  paintSky();
+}
+
+// Quiet stretches are normal, so say how long this one has lasted.
+function clock() {
+  if (mode !== 'live' || gone || state.judged || state.phase === 'mapped') return;
+  const quiet = Math.round((Date.now() - view.startedAt - state.since) / 1000);
+  const words = quiet < 8 ? '' : `Last news ${quiet < 60 ? `${quiet} seconds` : `${Math.floor(quiet / 60)} min ${quiet % 60} s`} ago.`;
+  if ($('more').textContent !== words) $('more').textContent = words;
+}
+setInterval(clock, 1000);
+
+// ------------------------------------------------------------ staying up to date
+
+async function refresh() {
+  if (mode !== 'live') return;
+  try {
+    const reply = await fetch('state', { cache: 'no-store' });
+    if (!reply.ok) throw new Error('closed');
+    const next = await reply.json();
+    const more = next.events.length > view.events.length;
+    view = next;
+    waits = pace(view).map((w, i) => (view.events[i].type === 'map' && view.verdict ? 5200 : Math.min(w, 420)));
+    if (more && state.complete) {
+      playing = true;
+      nextAt = performance.now() + 120;
+    }
+    if (!state.hush) state = stateAt(view, count);
+    dress();
+    setTimeout(refresh, state.chosen ? 10_000 : 1000);
+  } catch {
+    // Claude Code has closed the race. What is on screen stays usable.
+    gone = true;
+    dressed = '';
+    dress();
+  }
+}
+
+for (const [name, words] of Object.entries(LOOK_NAMES)) {
+  $('looks').append(el('label', { cls: `pick-${name}` }, el('input', { type: 'radio', name: 'look', value: name, on: { change: () => setLook(name) } }), el('span', {}, words)));
+}
+$('reading').addEventListener('click', () => setReading(!reading));
+addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') shut();
+});
+let resizing;
+new ResizeObserver(() => {
+  clearTimeout(resizing);
+  resizing = setTimeout(() => {
+    paintSky();
+    arrange(Math.max(0, moved.at + moved.for - performance.now()));
+  }, 60);
+}).observe($('stage'));
+addEventListener('resize', paintSky);
+
+settle(0, null);
+setLook(savedLook() || 'tree', false);
+dress();
+document.fonts?.ready.then(() => arrange(0));
+requestAnimationFrame(frame);
+setTimeout(refresh, 1000);

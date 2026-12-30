@@ -1,10 +1,26 @@
 {
   "name": "best-of-tree",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Give Claude Code one task. Rival developers with different beliefs each build it, and you see where their decisions split and what each one led to.",
-  "author": { "name": "Best of Tree contributors" },
+  "author": {
+    "name": "Best of Tree contributors"
+  },
   "homepage": "https://github.com/ManavShar/best-of-tree",
   "repository": "https://github.com/ManavShar/best-of-tree",
   "license": "MIT",
-  "keywords": ["claude-code", "agents", "git-worktree", "decisions", "comparison"]
+  "keywords": [
+    "claude-code",
+    "agents",
+    "git-worktree",
+    "decisions",
+    "comparison"
+  ],
+  "userConfig": {
+    "open_page": {
+      "type": "boolean",
+      "title": "Open the race page",
+      "description": "Open a page in your browser that shows the race as it happens. Turn this off to get only the link.",
+      "default": true
+    }
+  }
 }

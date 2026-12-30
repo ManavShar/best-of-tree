@@ -1,7 +1,7 @@
 ---
 name: bestoftree
 description: Race three or more rival developers with different beliefs on one coding task, each in a separate copy of the project, optionally let a saboteur try to break every version, have a blind jury recommend one, and show where their decisions split and what each one led to. Use only when the user asks for a Best of Tree race or types /bestoftree.
-argument-hint: '"<task>" [with minimalist, paranoid, gambler] [with|no saboteur]'
+argument-hint: '"<task>" [with minimalist, paranoid, gambler] [with|no saboteur] | demo | last race'
 disable-model-invocation: true
 ---
 
@@ -12,6 +12,13 @@ The user's request: $ARGUMENTS
 You are running a race, not taking part. You set it up, start the rivals, the Saboteur and the jury, and report what happened. Never write the feature yourself and never edit the user's files.
 
 In every command below, `BOT` stands for `node "${CLAUDE_PLUGIN_ROOT}/scripts/bestoftree.mjs"`. Write it out in full each time, run it from the user's project, and give it a call of its own, exactly in the shapes shown here. Those shapes are approved in advance. Anything else, such as a command that is combined with another or uses shell variables, makes the user stop and answer a permission prompt.
+
+## Not a new race?
+
+- **`demo`**: run `BOT demo`, say in a sentence that it plays a real recorded race in about a minute, and stop.
+- **An earlier race** ("the last race", "show me the login race"): run `BOT list`, pick the match, run `BOT watch <race>`, and stop. If the page can't open here, run `BOT report <race>` instead.
+
+After `demo` or `watch`, look at `opened` and `note` in the answer. If `opened` is false because no browser could be opened, don't promise the user that the link works.
 
 ## 1. Check it is worth a race
 
@@ -43,13 +50,21 @@ TASK
 
 ## 4. Race
 
+First open the race's page, so the user can watch. The user's setting for opening it by itself is: **${user_config.open_page}**. If that says `false`, run `BOT watch <race> --no-open` and give them the link. Otherwise run:
+
+```bash
+BOT watch <race>
+```
+
+It opens at most one page per race, so never run it again for the same race unless the user asks. If the page can't open here, carry on without it.
+
 Start every rival **in one message**, so they run at the same time. For each one use the Agent tool with `subagent_type: "best-of-tree:rival"`, a description like "The Paranoid races", and exactly this prompt:
 
 ```
 Read your brief and run your race: <that rival's brief path>
 ```
 
-Add nothing else. Extra hints for one rival would make the race unfair. Then wait until all of them have finished. If one stops early, you may resume it once with "Carry on with your race."
+Add nothing else. Extra hints for one rival would make the race unfair. Then wait until all of them have finished, without giving a running commentary: the page does that. If one stops early, you may resume it once with "Carry on with your race."
 
 ## 5. Collect
 
@@ -105,7 +120,12 @@ ROWS
 
 ## 9. Report
 
-Run `BOT report <race>` and show its output in a code block, unchanged. Then add, in plain words:
+Run `BOT report <race>`. It prints everything and saves the race's page as one file.
+
+- **If the page opened**, the user has already seen the detail. Don't paste the report. Write a short summary instead.
+- **If it didn't**, show the report's sections about the jury, the Saboteur and the splits in a code block, unchanged, and tell the user where the saved page is.
+
+Either way, cover this in plain words:
 
 - what the jury recommends and the main reason, or why it couldn't
 - the one split that matters most, what each side gains and gives up, and what the Saboteur did to it

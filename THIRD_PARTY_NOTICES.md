@@ -3,8 +3,10 @@
 ## ECC
 
 `scripts/lib/git.mjs` adapts the hermetic git environment and runner from
-[ECC](https://github.com/affaan-m/ECC) (`scripts/lib/worktree-lifecycle/git.js`),
-used under the MIT License:
+[ECC](https://github.com/affaan-m/ECC) (`scripts/lib/worktree-lifecycle/git.js`), and
+`scripts/lib/page.mjs` adapts its check that a local page is only read from the
+same computer (`scripts/lib/loopback-guard.js`). Both are used under the MIT
+License:
 
 ```
 MIT License
@@ -29,3 +31,9 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## Fonts
+
+The race page includes Caprasimo, Alegreya Sans, Jura, Overpass and IM Fell
+English, each under the SIL Open Font License 1.1. Their notices and the licence
+text are in [`ui/fonts/LICENSES.txt`](ui/fonts/LICENSES.txt).

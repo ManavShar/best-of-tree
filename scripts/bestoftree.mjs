@@ -6,6 +6,7 @@ import { loadRivals } from './lib/rivals.mjs';
 import { startRace, finishRace, decisionsOf, loadRace, saveMap, parseMap, chooseVersion, applyVersion, cleanRace, listRaces, measuredCost } from './lib/race.mjs';
 import { logNotes, parseNotes } from './lib/notes.mjs';
 import { findRoot } from './lib/guard.mjs';
+import { watchRace, watchDemo, savePage } from './lib/watch.mjs';
 import { startJury, reachVerdict } from './lib/jury.mjs';
 import { startSabotage, tryAttack, verifySabotage } from './lib/sabotage.mjs';
 import { report } from './lib/report.mjs';
@@ -17,6 +18,8 @@ const HELP = `Best of Tree
       --test "<command>"                 Use this test command ("" for none)
       --ignore-uncommitted               Race from the last commit anyway
       --timeout <seconds>                Limit for one test run (default 600)
+  watch <race> [--no-open]               Open the race's page, live or afterwards
+  demo [--no-open]                       Open the page with a recorded race
   log <race> <rival> <<NOTES             Record notes, one JSON object per line
   finish <race> [--timeout <seconds>]    Collect the work and run the tests
   sabotage <race>                        Hand the finished versions to the Saboteur, names hidden
@@ -46,6 +49,7 @@ const { values, positionals } = parseArgs({
     timeout: { type: 'string' },
     'ignore-uncommitted': { type: 'boolean' },
     'delete-branches': { type: 'boolean' },
+    'no-open': { type: 'boolean' },
     help: { type: 'boolean', short: 'h' },
   },
 });
@@ -97,7 +101,13 @@ const commands = {
   },
   decisions: () => show(decisionsOf(loadRace(projectRoot(process.cwd()), race).folder)),
   map: () => show(saveMap(projectRoot(process.cwd()), race, parseMap(stdin()))),
-  report: () => show(report(projectRoot(process.cwd()), race)),
+  report() {
+    const root = projectRoot(process.cwd());
+    show(report(root, race));
+    show(`\nThe race page, saved as one file that opens in any browser: ${savePage(root, race)}`);
+  },
+  watch: async () => show(await watchRace(projectRoot(process.cwd()), race, { open: !values['no-open'] })),
+  demo: async () => show(await watchDemo({ open: !values['no-open'] })),
   list: () => show(listRaces(projectRoot(process.cwd()))),
   clean: () => show(cleanRace(projectRoot(process.cwd()), race, { deleteBranches: values['delete-branches'] })),
 };

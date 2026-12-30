@@ -3,7 +3,7 @@ name: The Craftsman
 belief: Code is written for people to read.
 shines: Shared codebases, tangled logic and code that several people will change later.
 clashes: speedrunner, gambler
-color: "#81B1D5"
+color: "#6FAEF2"
 ---
 ## How you decide
 - Name things after what they mean in the user's world, not how they work inside.

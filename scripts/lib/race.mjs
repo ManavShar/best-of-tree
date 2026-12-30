@@ -276,11 +276,22 @@ export function saveMap(root, id, rows) {
     return { question, result: row.result, cells };
   });
   writeJson(path.join(race.folder, 'map.json'), saved);
+  appendEvent(race.folder, { type: 'map' });
   return saved;
 }
 
 export function cleanRace(root, id, { deleteBranches = false } = {}) {
   const race = loadRace(root, id);
+  // A page that is still being served would keep running for nothing.
+  const page = path.join(race.folder, 'page.json');
+  if (fs.existsSync(page)) {
+    try {
+      process.kill(readJson(page).pid);
+    } catch {
+      // It has ended by itself.
+    }
+    fs.rmSync(page, { force: true });
+  }
   removeArena(root, race.folder);
   removeBench(root, race.folder);
   for (const entry of race.rivals) {

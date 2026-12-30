@@ -6,7 +6,9 @@ When an AI writes code for you, it quietly makes dozens of choices and shows you
 
 Best of Tree is a [Claude Code](https://code.claude.com) plugin that shows you. Give it a task, and rivals with different beliefs each build it in their own copy of your project (a git work*tree*, hence the name). You get a map of where they chose differently, plus the working code for every version.
 
-> **Early days.** Races, decision maps, the Saboteur and the Jury work today. Hybrids, the live page and replays are [next](#whats-next).
+![A race on the live page. Attacks strike from below, one tree branch loses its leaves, another blossoms, and the branches rearrange around the decisions that split them.](docs/reveal.webp)
+
+> **Early days.** Races, the live page, decision maps, the Saboteur and the Jury work today. Hybrids, bets and shareable replays are [next](#whats-next).
 
 ## A real race
 
@@ -66,6 +68,31 @@ It asks each time whether the [Saboteur](#the-saboteur) should join. Say so up f
 ```
 
 At the end the [Jury](#the-jury) recommends a version, and you choose. If you want it, you see what would change and say yes before anything touches your files. The changes are left uncommitted for you to review. Every version also stays on its own branch.
+
+## The page
+
+A page opens by itself when a race starts, and shows it as it happens. Branches grow as rivals make decisions. When their tests pass, they come into leaf. Then the Saboteur strikes, the jury decides, and the branches rearrange so they fork at the decisions that split them.
+
+Click any decision, attack or juror for the full story. Pick the look you like, even in the middle of a race:
+
+| | |
+|---|---|
+| ![Glowing tree](docs/tree.webp)<br>**Glowing tree** | ![Space](docs/space.webp)<br>**Space** |
+| ![Transit map](docs/transit.webp)<br>**Transit map** | ![Ink on paper](docs/ink.webp)<br>**Ink on paper** |
+
+**See it before you spend anything.** This plays a real recorded race in about a minute:
+
+```
+/bestoftree demo
+```
+
+- The page can't change anything. You choose the winner in Claude Code.
+- It's served from your own computer, only to your own computer, at an address with a secret in it. Nothing is loaded from the internet.
+- Every finished race is also saved as a single file, which opens without Claude Code. It holds the decisions, not your code, but read it before you pass it on.
+- **Read as text** shows the same race as plain text and tables. The page works by keyboard and respects your reduced-motion setting.
+- To stop it opening by itself, turn off "Open the race page" for this plugin in `/config`.
+
+To see an earlier race again, ask for it, for example `/bestoftree last race`.
 
 ## The rivals
 
@@ -143,8 +170,9 @@ Tested on Linux and macOS. Windows is untested.
 - [x] Races, decision map, test checks, eight rivals
 - [x] **The Saboteur**, who tries to break every version and has to prove it
 - [x] **The Jury**, which judges without knowing who wrote what. You make the final call
+- [x] **The live page**, in four looks
 - [ ] A hybrid that combines the best parts, tested like any other version
-- [ ] Live page with branching timelines, and bets on the outcome
+- [ ] Bets on the outcome
 - [ ] Replays you can share, with your code left out
 - [ ] Rivals who remember, and rival packs you can add
 
@@ -166,4 +194,4 @@ claude --plugin-dir /path/to/best-of-tree
 
 ## License
 
-[MIT](LICENSE). Parts are adapted from [ECC](https://github.com/affaan-m/ECC), see [third-party notices](THIRD_PARTY_NOTICES.md).
+[MIT](LICENSE). Parts are adapted from [ECC](https://github.com/affaan-m/ECC), and the page's fonts have their own open licence. See [third-party notices](THIRD_PARTY_NOTICES.md).
