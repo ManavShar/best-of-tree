@@ -33,7 +33,7 @@ You have worked on this project before. These are records of things that really 
 
 ${memories.map((m) => `- **\`${m.key}\`: ${m.kind}.** ${m.shared ? 'This has caught several of you.' : m.broken > 1 ? `This has broken your version ${m.broken} times.` : 'This broke your version once.'}\n${quote(m)}`).join('\n')}
 
-Look whether any of it applies to this task. The code may have changed since, and much of it won't matter today. If it does, deal with it **in your own way**: your beliefs decide how. Don't guard against things that can't happen here.
+Look whether any of it applies to this task. The code may have changed since, and much of it won't matter today. If it does, deal with it **in your own way**: your beliefs decide how. ${memories.length > 1 ? 'Check your answer against every memory here, not just the one it came from: keeping one old behaviour alive can open the door to another old trick. ' : ''}Don't guard against things that can't happen here.
 
 When a memory really changes a decision, add \`"memory":"${memories[0].key}"\` (with the right name) to that decision's note. Never mention memories or earlier races in code, comments or tests.
 

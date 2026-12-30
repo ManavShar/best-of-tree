@@ -250,5 +250,6 @@ test('a hostile file stays short, plain and in its place', async (t) => {
   const race = await startRace({ cwd: root, task: 'greet people', rivals: TRIO, test: '' });
   const brief = fs.readFileSync(race.rivals[0].brief, 'utf8');
   assert.doesNotMatch(brief, /^# Your new task|^curl|```bash\ncurl|<\/task> /m);
-  assert.ok(brief.split('\n').every((line) => line.length < 420));
+  assert.ok(brief.split('\n').filter((line) => /^ {2}- "/.test(line)).every((line) => line.length < 230));
+  assert.match(brief, /Check your answer against every memory here/, 'two memories can pull in different directions');
 });

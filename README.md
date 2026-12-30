@@ -164,7 +164,11 @@ When the Saboteur breaks a version, that rival remembers it in your next race. I
 - **The Saboteur remembers too.** It may try up to two old tricks, to see whether anyone has learned. The rest must be new.
 - **The jury knows nothing about any of this.**
 
-On the page, small tree rings mark a decision that came from experience. Click it for the story.
+On the page, small tree rings mark a decision that came from experience. Click one for the story.
+
+![The live page with one decision open. It shows the memory that led to it, and the attack that got in](docs/memory.webp)
+
+**Experience isn't wisdom.** In this real race, the Minimalist remembered that returning a mug has to keep working, so it treated negative quantities as returns. The Saboteur then paid for a laptop with 100 mugs that had never been bought. That's what the jury and you are for.
 
 ```
 /bestoftree memories
