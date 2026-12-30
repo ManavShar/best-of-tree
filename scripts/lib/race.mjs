@@ -2,7 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { git, runGit, RACE_IDENTITY } from './git.mjs';
 import { HOME, projectRoot, uncommitted, fingerprint, detectTestCommand, runTests, isTestFile } from './project.mjs';
-import { loadRivals, pickRivals } from './rivals.mjs';
+import { pickRivals } from './rivals.mjs';
+import { everyone, dressed } from './packs.mjs';
 import { writeBrief } from './brief.mjs';
 import { wasGuarded } from './guard.mjs';
 import { clean, LIMITS } from './notes.mjs';
@@ -90,7 +91,8 @@ export async function startRace({ cwd, task, rivals, test, ignoreUncommitted = f
   const root = projectRoot(cwd);
   task = (task || '').trim();
   if (!task) throw new Error('A race needs a task.');
-  const cast = pickRivals(loadRivals(), rivals);
+  const { ready, waiting } = everyone(root);
+  const cast = dressed(pickRivals(ready, rivals, waiting));
   if (!runGit(root, ['rev-parse', '--verify', 'HEAD']).ok) throw new Error('This project has no commits yet. Make one first, so every rival starts from the same point.');
   hideHome(root);
   const pending = uncommitted(root);
@@ -108,6 +110,8 @@ export async function startRace({ cwd, task, rivals, test, ignoreUncommitted = f
     name: rival.name,
     belief: rival.belief,
     color: rival.color,
+    ...(rival.sign && { sign: rival.sign }),
+    from: rival.from,
     branch: `bestoftree/${id}/${rival.id}`,
     tree: path.join(folder, 'trees', rival.id),
     brief: path.join(folder, 'briefs', `${rival.id}.md`),

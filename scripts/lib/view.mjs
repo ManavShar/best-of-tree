@@ -90,7 +90,7 @@ export function buildView(root, id) {
     task: race.task,
     startedAt: zero,
     testsBefore: race.baseline.status,
-    rivals: race.rivals.map((r) => pick(r, ['id', 'name', 'belief', 'color'])),
+    rivals: race.rivals.map((r) => ({ ...pick(r, ['id', 'name', 'belief', 'color', 'sign']), ...(['you', 'project'].includes(r.from) && { added: true }) })),
     memories: memoriesFor(root, race),
     events,
     results: results && Object.fromEntries(results.rivals.map((r) => [r.id, {

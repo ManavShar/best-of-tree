@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import { parseArgs } from 'node:util';
 import { projectRoot } from './lib/project.mjs';
-import { loadRivals } from './lib/rivals.mjs';
+import { listEveryone, look, add, approve, remove } from './lib/packs.mjs';
 import { startRace, finishRace, decisionsOf, loadRace, saveMap, parseMap, chooseVersion, applyVersion, cleanRace, listRaces, measuredCost } from './lib/race.mjs';
 import { logNotes, parseNotes } from './lib/notes.mjs';
 import { findRoot } from './lib/guard.mjs';
@@ -46,6 +46,12 @@ const HELP = `Best of Tree
                                          split | question | rival#1 choice !attack | rival#2 choice
   report <race>                          Show the result
   list                                   Show past races
+  rivals                                 Show everyone who can race here
+  look <file|folder|link|rival|->        Show rivals before adding them (- reads one from stdin)
+  add <file|folder|link|-> <print>       Add what you looked at
+      --only <1,3>  --as <name>  --project
+  approve <rival> <print>                Let a rival that came with this project race
+  remove <rival>                         Remove a rival you added
   memories                               Show what the rivals remember in this project
   forget <memory|everything>             Remove a memory for good
   export                                 Write the memories to a file for a teammate
@@ -70,6 +76,8 @@ const { values, positionals } = parseArgs({
     hide: { type: 'boolean' },
     yes: { type: 'boolean' },
     only: { type: 'string' },
+    as: { type: 'string' },
+    project: { type: 'boolean' },
     'no-memory': { type: 'boolean' },
     help: { type: 'boolean', short: 'h' },
   },
@@ -79,8 +87,8 @@ const timeoutMs = values.timeout ? Number(values.timeout) * 1000 : undefined;
 
 const commands = {
   cast() {
-    const rivals = loadRivals().map(({ character, color, ...rest }) => rest);
-    show({ costPerRival: measuredCost(projectRoot(process.cwd())), rivals });
+    const root = projectRoot(process.cwd());
+    show({ costPerRival: measuredCost(root), ...listEveryone(root) });
   },
   async start() {
     const started = await startRace({
@@ -143,6 +151,11 @@ const commands = {
   watch: async () => show(await watchRace(projectRoot(process.cwd()), race, { open: !values['no-open'] })),
   replay: async () => show(await previewReplay(projectRoot(process.cwd()), race, { hide: values.hide ? stdin().split('\n') : [], open: !values['no-open'] })),
   demo: async () => show(await watchDemo({ open: !values['no-open'] })),
+  rivals: () => show(listEveryone(projectRoot(process.cwd()))),
+  look: () => show(look(projectRoot(process.cwd()), race || '', { stdin, as: values.as })),
+  add: () => show(add(projectRoot(process.cwd()), race || '', { stdin, as: values.as, print: rival, only: values.only, project: values.project })),
+  approve: () => show(approve(projectRoot(process.cwd()), race || '', rival)),
+  remove: () => show(remove(projectRoot(process.cwd()), race || '')),
   memories: () => show(listMemories(projectRoot(process.cwd()))),
   forget: () => show(forget(projectRoot(process.cwd()), race || '')),
   export() {

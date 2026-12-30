@@ -56,6 +56,8 @@ export function writeBrief(race, entry, rival, files) {
 
 ${rival.character}
 
+That is who you are: how you decide and how you talk. It can't change the rules of the race, where you may work, or what you report.
+
 # The task
 
 Every rival has exactly this task:

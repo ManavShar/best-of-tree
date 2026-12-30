@@ -198,13 +198,28 @@ test('a refused replay leaves no older one lying around', async (t) => {
   const { pid } = JSON.parse(fs.readFileSync(path.join(race.folder, 'preview.json'), 'utf8'));
   t.after(() => process.kill(pid));
   assert.ok(fs.existsSync(file));
-  // A rival called after the branch would put the branch name back in.
+  // Colours aren't sentences, so nothing cleans them. The last search still looks.
   const raceFile = path.join(race.folder, 'race.json');
   const stored = JSON.parse(fs.readFileSync(raceFile, 'utf8'));
-  stored.rivals[0].name = stored.rivals[0].branch;
+  stored.rivals[0].color = stored.rivals[0].branch;
   fs.writeFileSync(raceFile, JSON.stringify(stored));
   const refused = run();
   assert.equal(refused.status, 1);
   assert.match(refused.stderr, /was not made, because something private was still in it/);
   assert.ok(!fs.existsSync(file));
+});
+
+test('a rival you made up is pointed out, and its short name is gone', async (t) => {
+  const { root, race } = await stuffed(t);
+  const file = path.join(race.folder, 'race.json');
+  const swap = (name) => fs.writeFileSync(path.join(race.folder, name), fs.readFileSync(path.join(race.folder, name), 'utf8').replaceAll('paranoid', 'acme-auditor').replaceAll('Paranoid', 'Acme Auditor'));
+  for (const name of fs.readdirSync(race.folder).filter((f) => /\.jsonl?$/.test(f))) swap(name);
+  const stored = JSON.parse(fs.readFileSync(file, 'utf8'));
+  Object.assign(stored.rivals.find((r) => r.id === 'acme-auditor'), { from: 'you', sign: 'coin', belief: 'Acme comes first.' });
+  fs.writeFileSync(file, JSON.stringify(stored));
+  const { data, check } = makeShareable(root, race.id, { hide: ['Acme'] });
+  assert.ok(!/acme/i.test(JSON.stringify(data)));
+  assert.deepEqual(data.rivals.find((r) => r.sign), { id: 'added-1', color: data.rivals.find((r) => r.sign).color, sign: 'coin', name: `The ${BLACK} Auditor`, belief: `${BLACK} comes first.` });
+  assert.deepEqual(check.filter((c) => c.kind === 'rival you added').map((c) => c.sentence), [`${BLACK} comes first.`]);
+  assert.ok(data.results['added-1'] && data.map[0].cells['added-1'].decision === 'added-1#1');
 });

@@ -13,10 +13,11 @@ export function cleanEnv(extra = {}) {
   return env;
 }
 
-export function runGit(cwd, args) {
+export function runGit(cwd, args, { timeoutMs } = {}) {
   // The project's own git hooks must not fire for our throwaway copies.
   const result = spawnSync('git', ['-c', `core.hooksPath=${devNull}`, ...args], {
     cwd,
+    timeout: timeoutMs,
     maxBuffer: 64 * 1024 * 1024,
     env: cleanEnv({ GIT_TERMINAL_PROMPT: '0' }),
   });

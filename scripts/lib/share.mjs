@@ -175,9 +175,9 @@ export function makeShareable(root, id, { hide = [] } = {}) {
     events.splice(at + 1, 0, { at: events[at].at, type: 'bets' });
   }
 
-  const data = {
+  let data = {
     task: clean(view.task),
-    rivals: view.rivals,
+    rivals: view.rivals.map((r) => ({ ...pick(r, ['id', 'color', 'sign']), ...words(r, ['name', 'belief']) })),
     reasons: view.reasons,
     events,
     results: Object.fromEntries(Object.entries(view.results).map(([rival, r]) => {
@@ -210,9 +210,26 @@ export function makeShareable(root, id, { hide = [] } = {}) {
   // An attack that was only planned has no result, and so no number.
   data.events = data.events.filter((e) => e.type !== 'attack' || e.name !== 'a0');
 
+  // A rival somebody made up can be named after a customer or a colleague, and
+  // its short name is all over the race.
+  const added = view.rivals.filter((r) => r.added);
+  data = renamed(data, new Map(added.map((r, i) => [r.id, `added-${i + 1}`])));
+
   const found = leftovers(data, known);
   if (found.length) throw new Error(`The replay was not made, because something private was still in it (${[...new Set(found)].join(', ')}). Black out the words around it and try again.`);
-  return { data, removed, check: worthChecking(data, known), weaknesses: weaknessesOf(view, clean) };
+  return { data, removed, check: [...data.rivals.filter((r) => r.id.startsWith('added-')).map((r) => ({ kind: 'rival you added', word: r.name, sentence: r.belief, times: 1 })), ...worthChecking(data, known)], weaknesses: weaknessesOf(view, clean) };
+}
+
+function renamed(value, names) {
+  if (!names.size) return value;
+  const swap = (text) => {
+    const [, id, rest] = /^([a-z0-9-]+)(#\d+)?$/.exec(text) || [];
+    return names.has(id) ? names.get(id) + (rest || '') : text;
+  };
+  if (typeof value === 'string') return swap(value);
+  if (Array.isArray(value)) return value.map((v) => renamed(v, names));
+  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [swap(k), renamed(v, names)]));
+  return value;
 }
 
 // What the version you kept is known to be weak against. Sharing the replay

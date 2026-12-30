@@ -8,7 +8,7 @@ Best of Tree is a [Claude Code](https://code.claude.com) plugin that shows you. 
 
 ![A race on the live page. Attacks strike from below, one tree branch loses its leaves, another blossoms, and the branches rearrange around the decisions that split them.](docs/reveal.webp)
 
-> **Early days.** Races, the live page, decision maps, the Saboteur, the Jury, betting, shareable replays and rivals who remember work today. Hybrids and rival packs are [next](#whats-next).
+> **Early days.** Races, the live page, decision maps, the Saboteur, the Jury, betting, shareable replays, rivals who remember and rivals of your own work today. Hybrids are [next](#whats-next).
 
 ## A real race
 
@@ -108,6 +108,33 @@ To see an earlier race again, ask for it, for example `/bestoftree last race`.
 | **The Gambler** | The obvious answer is only the first one | Problems where the usual way feels wrong |
 
 Each one is a [short text file](rivals). They are different ways of being good, not a good one and seven bad ones.
+
+**Four specialists** join in when a task is their kind of thing, or when you name them:
+
+| Specialist | Believes | Good at |
+|---|---|---|
+| **The Accountant** | Everything has a price, and someone pays it | Growing lists, reports, databases |
+| **The Traveller** | Not everyone lives where you live | Names, money, dates, sorting |
+| **The Doorkeeper** | If someone can't use it, it isn't finished | Screens, forms, printed text |
+| **The Detective** | If you can't see why it failed, it isn't finished | Imports, background jobs, other systems |
+
+### Your own rivals
+
+```
+/bestoftree new rival
+```
+
+Claude asks what they believe, what they'd do differently, and what they refuse to do, then writes them with you. It's one short text file. [How to make a good one](docs/making-a-rival.md).
+
+To add somebody else's, from a file, a folder or a public GitHub repo:
+
+```
+/bestoftree add rivals from https://github.com/somebody/their-pack
+```
+
+**You see every text first**, because a rival's text tells an agent on your computer what to do. If it changes between looking and adding, it's refused. Rivals that come with a project you've downloaded can't race until you've approved them, and again whenever their text changes.
+
+**Only add rivals from people you trust.** They get the same limits as everybody else, but they still write code, and its tests run on your computer.
 
 ## The Saboteur
 
@@ -239,8 +266,8 @@ Tested on Linux and macOS. Windows is untested.
 - [x] **Bets** on the jury's pick, and a record of your judgement
 - [x] **Replays and posters** you can share, with your code left out
 - [x] **Rivals who remember** what broke them
+- [x] **Rivals of your own**, and packs from other people
 - [ ] A hybrid that combines the best parts, tested like any other version
-- [ ] Rival packs you can add
 
 ## Similar projects
 

@@ -1,5 +1,5 @@
 import { stateAt, nowLine, pace, layout, ease, mixSamples, bare, list, statusOf } from './model.js';
-import { sign } from './symbols.js';
+import { sign, useDrawings } from './symbols.js';
 import { LOOKS, drawStrike } from './looks.js';
 import { drawPoster } from './poster.js';
 
@@ -24,6 +24,7 @@ const { mode, view: loaded, review } = JSON.parse($('data').textContent);
 // Somebody else's race, watched from the start, with a bet of your own.
 const replay = mode === 'replay' || mode === 'preview';
 let view = loaded;
+useDrawings(view.rivals);
 let count = replay ? 1 : view.events.length;
 let state = stateAt(view, count);
 let look = 'tree';
