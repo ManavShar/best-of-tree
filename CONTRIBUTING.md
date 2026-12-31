@@ -20,6 +20,8 @@ claude --plugin-dir /path/to/best-of-tree
 
 On Linux, install `bubblewrap` to run the tests of the locked box.
 
+**Windows help is very welcome.** More than half of the tests fail there today, mostly because of how paths are compared. Set `BEST_OF_TREE_ON_WINDOWS=1` to get past the friendly refusal.
+
 ## How it's put together
 
 | Folder | What's in it |

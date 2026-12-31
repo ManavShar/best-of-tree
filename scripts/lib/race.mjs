@@ -92,6 +92,7 @@ function newId(task, now) {
 }
 
 export async function startRace({ cwd, task, rivals, test, ignoreUncommitted = false, memory = true, failingTests = true, timeoutMs, now = new Date() }) {
+  if (process.platform === 'win32' && !process.env.BEST_OF_TREE_ON_WINDOWS) throw new Error('Best of Tree doesn\'t work on Windows yet. It needs Linux or macOS. Inside WSL, which is a Linux, it should work, but nobody has tested that.');
   const root = projectRoot(cwd);
   task = (task || '').trim();
   if (!task) throw new Error('A race needs a task.');
@@ -104,9 +105,11 @@ export async function startRace({ cwd, task, rivals, test, ignoreUncommitted = f
     throw Object.assign(new Error(`You have ${pending} uncommitted change(s). Rivals start from your last commit, so they would not see them. Commit first, or start again with --ignore-uncommitted.`), { code: 'UNCOMMITTED' });
   }
 
-  const id = newId(task, now);
+  // Two races with the same task can start in the same second.
+  const first = newId(task, now);
+  let id = first;
+  for (let n = 2; fs.existsSync(path.join(root, HOME, 'races', id)); n += 1) id = `${first}-${n}`;
   const folder = path.join(root, HOME, 'races', id);
-  if (fs.existsSync(folder)) throw new Error(`Race ${id} already exists. Try again in a second.`);
   const base = git(root, ['rev-parse', 'HEAD']).trim();
   const testCommand = test === undefined ? detectTestCommand(root) : test || null;
   const entries = cast.map((rival) => ({

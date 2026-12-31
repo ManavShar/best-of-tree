@@ -118,3 +118,11 @@ test('tests that fail before the race stop it, with the reason and nothing left 
   assert.equal(JSON.parse(cli('--test', 'mkdir -p dist && touch dist/index.js && node --test').stdout).testsBeforeRace, 'passed', 'building first is the way out');
   assert.equal(JSON.parse(cli('--no-tests').stdout).testsBeforeRace, 'none');
 });
+
+test('two races with the same task can start in the same second', async (t) => {
+  const root = makeProject(t);
+  const now = new Date('2030-01-01T00:00:00Z');
+  const ids = [];
+  for (let i = 0; i < 3; i += 1) ids.push((await start(root, { test: '', now })).id);
+  assert.deepEqual(ids, ['20300101-000000-change-a', '20300101-000000-change-a-2', '20300101-000000-change-a-3']);
+});
