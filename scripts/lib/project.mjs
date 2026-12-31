@@ -3,6 +3,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
 import { runGit, git, cleanEnv } from './git.mjs';
+import { copyEnv } from './copies.mjs';
 
 export const HOME = '.best-of-tree';
 
@@ -49,6 +50,13 @@ const read = (root, file) => {
   }
 };
 
+// Written so that it works from any copy, which all lie equally deep.
+function pytestIn(root) {
+  if (process.platform === 'win32') return 'python -m pytest -q';
+  const own = ['.venv', 'venv'].find((v) => has(root, `${v}/bin/python3`));
+  return `${own ? `../../../../../${own}/bin/` : ''}python3 -m pytest -q`;
+}
+
 export function detectTestCommand(root) {
   let script = '';
   try {
@@ -62,7 +70,7 @@ export function detectTestCommand(root) {
     if (has(root, 'bun.lock', 'bun.lockb')) return 'bun run test';
     return 'npm test';
   }
-  if (has(root, 'pytest.ini', 'conftest.py', 'tests/conftest.py') || /pytest/.test(read(root, 'pyproject.toml'))) return 'python -m pytest -q';
+  if (has(root, 'pytest.ini', 'conftest.py', 'tests/conftest.py') || /pytest/.test(read(root, 'pyproject.toml'))) return pytestIn(root);
   if (has(root, 'Cargo.toml')) return 'cargo test';
   if (has(root, 'go.mod')) return 'go test ./...';
   if (/^test:/m.test(read(root, 'Makefile'))) return 'make test';
@@ -126,7 +134,7 @@ export function runProcess(command, { args, shell = false, cwd, env, timeoutMs }
 export async function runTests(cwd, command, { timeoutMs = 10 * 60 * 1000 } = {}) {
   if (!command) return { status: 'none', seconds: 0, tail: '' };
   // CI=1 stops test runners from sitting in watch mode.
-  const { stdout, ...run } = await runProcess(command, { shell: true, cwd, env: cleanEnv({ CI: '1' }), timeoutMs });
+  const { stdout, ...run } = await runProcess(command, { shell: true, cwd, env: cleanEnv({ CI: '1', ...copyEnv(cwd) }), timeoutMs });
   return run;
 }
 

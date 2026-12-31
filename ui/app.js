@@ -79,14 +79,16 @@ function setLook(name, keep = true) {
 
 // ------------------------------------------------------------ arranging
 
+const small = matchMedia('(max-width: 640px)');
 function arrange(duration = 900) {
   const stage = $('stage');
   if (reading || !stage.clientWidth) return;
   const style = LOOKS[look];
-  const room = (zoom) => ({ width: stage.clientWidth / zoom, height: stage.clientHeight / zoom, up: style.up, rope: style.rope, lines: style.lines });
+  document.documentElement.toggleAttribute('data-tiny', small.matches);
+  const room = (zoom) => ({ width: stage.clientWidth / zoom, height: stage.clientHeight / zoom, up: style.up, rope: small.matches ? Math.min(3.4, style.rope) : style.rope, lines: style.lines, tiny: small.matches });
   let next = layout(state, room(1));
   // A little smaller is better than cut off, but never too small to read.
-  const zoom = Math.min(1, Math.max(0.8, Math.min(stage.clientHeight / next.H, stage.clientWidth / next.W)));
+  const zoom = small.matches ? 1 : Math.min(1, Math.max(0.8, Math.min(stage.clientHeight / next.H, stage.clientWidth / next.W)));
   if (zoom < 1) next = layout(state, room(zoom));
   next.zoom = zoom;
   const now = performance.now();
@@ -267,7 +269,7 @@ function paintSky() {
   sky.height = innerHeight * ratio;
   const ctx = sky.getContext('2d');
   ctx.scale(ratio, ratio);
-  const horizon = $('stage').getBoundingClientRect().bottom;
+  const horizon = small.matches ? innerHeight * 0.86 : $('stage').getBoundingClientRect().bottom;
   LOOKS[look].ground(ctx, innerWidth, innerHeight, reading ? innerHeight * 0.86 : horizon);
 }
 
@@ -413,7 +415,14 @@ function speak(event) {
   const by = event.juror ? 'juror' : event.rival;
   const bubble = el('div', { cls: 'bubble', role: 'note' }, el('p', {}, event.text));
   const strand = scene?.strands.find((s) => s.id === by);
-  if (strand && !reading) {
+  if (small.matches && !reading) {
+    // There's no room beside a name, so jokes appear at the edge of the screen.
+    document.querySelectorAll('body > .bubble').forEach((b) => b.remove());
+    const from = by === 'juror' ? 'A juror' : by === 'saboteur' ? 'The Saboteur' : rivalOf(by)?.name;
+    bubble.append(el('small', {}, from));
+    bubble.style.setProperty('--c', strand?.color || 'var(--quiet)');
+    document.body.append(bubble);
+  } else if (strand && !reading) {
     marks.get(`tip:${by}`)?.node.querySelector('.bubble')?.remove();
     const x = strand.tip.x;
     bubble.classList.add(x < 200 ? 'start' : x > scene.W - 200 ? 'end' : 'mid');
@@ -513,6 +522,7 @@ function dressTable() {
   table.hidden = !state.betting;
   $('saboteur').hidden = state.betting;
   $('jury').hidden = state.betting;
+  if (small.matches && state.betting && !hand) scrollTo({ top: 0 });
   if (!state.betting) return;
   const demo = replay;
   if (hand) {
@@ -535,9 +545,11 @@ function dressSaboteur() {
   const bubble = home.querySelector('.bubble');
   const over = ['jury', 'judged', 'mapped'].includes(state.phase);
   if (!state.attacking && !state.struck) {
+    home.classList.toggle('idle', !over);
     put(home, el('h2', {}, sign('saboteur'), 'The Saboteur'), el('p', {}, over ? 'Did not join this race.' : 'Not called yet.'));
     return;
   }
+  home.classList.remove('idle');
   const chips = state.attacks.map((attack) => {
     const hits = state.rivals.filter((r) => r.breaks.some((b) => b.name === attack.name)).length;
     const result = !attack.results ? '' : hits ? `${attack.old ? 'Old trick, got' : 'Got'} into ${hits} of ${Object.keys(attack.results).length}` : attack.learned ? 'Old trick. They’ve learned' : attack.old ? 'Old trick. Nobody fell for it' : 'Nobody fell for it';
@@ -557,6 +569,7 @@ function dressJury() {
     return el('button', { type: 'button', cls: `seat${words === 'Reading' ? ' busy' : ''}`, disabled: !juror, vars: { '--c': first ? first.color : 'var(--quiet)' }, on: { click: () => showJuror(seat) } }, el('span', { cls: 'badge' }, sign(first ? first.id : 'juror')), el('span', {}, el('b', {}, `Juror ${seat}`), words && el('small', {}, words)));
   });
   const none = state.judged && !view.verdict.jurors.length;
+  home.classList.toggle('idle', !none && !state.jury && state.phase !== 'mapped');
   put(home, el('h2', {}, sign('juror'), 'The Jury'), none ? el('p', {}, 'Was not needed.') : state.jury ? el('div', { cls: 'seats' }, seats) : el('p', {}, state.phase === 'mapped' ? 'Did not sit for this race.' : 'Not called yet.'), bubble);
 }
 

@@ -26,3 +26,13 @@ jobs:
       - run: npm test
         env:
           REQUIRE_BOX: '1'
+  # Not supported yet. This shows how far it is, and doesn't fail the others.
+  windows:
+    runs-on: windows-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm test

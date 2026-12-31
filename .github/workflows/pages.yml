@@ -1,0 +1,40 @@
+name: Public page
+on:
+  push:
+    branches: [main]
+    paths: [site/**, ui/**, demo/**, rivals/**, packs/**, docs/hybrid.webp, scripts/site.mjs, scripts/lib/page.mjs, .github/workflows/pages.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Is GitHub Pages switched on?
+        id: pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh api "repos/$GITHUB_REPOSITORY/pages" >/dev/null 2>&1; then echo "on=yes" >> "$GITHUB_OUTPUT"
+          else echo "::notice::GitHub Pages is off. Switch it on under Settings, Pages, Source: GitHub Actions."; fi
+      - uses: actions/setup-node@v4
+        if: steps.pages.outputs.on
+        with:
+          node-version: 24
+      - run: node scripts/site.mjs _site
+        if: steps.pages.outputs.on
+      - uses: actions/upload-pages-artifact@v3
+        if: steps.pages.outputs.on
+        with:
+          path: _site
+      - uses: actions/deploy-pages@v4
+        id: publish
+        if: steps.pages.outputs.on

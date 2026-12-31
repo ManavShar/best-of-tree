@@ -104,6 +104,7 @@ export function isRaceCommand(command) {
   if (lines.length === 1) return PLAIN.test(step);
   if (new RegExp(`^map ${RACE} <<'ROWS'$`).test(step)) return endsWithHeredoc(lines, 'ROWS');
   if (new RegExp(`^hybrid ${RACE} [a-z0-9-]+(?: --quick)? <<'PARTS'$`).test(step)) return endsWithHeredoc(lines, 'PARTS');
+  if (step === "feedback <<'WORDS'") return endsWithHeredoc(lines, 'WORDS');
   if (step === "look - <<'RIVAL'") return endsWithHeredoc(lines, 'RIVAL');
   if (new RegExp(`^replay ${RACE} --hide <<'WORDS'$`).test(step)) return endsWithHeredoc(lines, 'WORDS');
   if (new RegExp(`^start --rivals [a-z0-9,-]+(?: --no-memory)?${LIMIT} <<'TASK'$`).test(step)) return endsWithHeredoc(lines, 'TASK');

@@ -144,6 +144,7 @@ test('silence is never drawn as agreement', () => {
   const view = readDemo();
   const row = view.map.find((r) => r.result === 'agree');
   const label = () => layout(stateAt(view, view.events.length), { width: 1360, height: 575, up: true }).nodes.find((n) => n.kind === 'shared').label;
+  for (const id of ['minimalist', 'paranoid', 'architect']) row.cells[id] = { decision: `${id}#1`, label: 'cart is emptied' };
   assert.equal(label(), 'cart is emptied');
   delete row.cells.paranoid;
   assert.equal(label(), 'cart is emptied (2 of 3 said so)');
@@ -153,7 +154,7 @@ test('at every moment of the demo there is something true to say and a place for
   const view = readDemo();
   assert.equal(pace(view).length, view.events.length);
   const seconds = pace(view).reduce((a, b) => a + b, 0) / 1000;
-  assert.ok(seconds > 35 && seconds < 80, `the demo takes ${seconds} seconds`);
+  assert.ok(seconds > 35 && seconds < 90, `the demo takes ${seconds} seconds`);
   for (let count = 0; count <= view.events.length; count += 1) {
     const state = stateAt(view, count);
     assert.ok(nowLine(view, state).length > 10);

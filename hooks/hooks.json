@@ -5,7 +5,15 @@
       {
         "matcher": "Read|Grep|Glob|Edit|Write|NotebookEdit|Bash",
         "hooks": [
-          { "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/hook.mjs", "guard"], "timeout": 10 }
+          {
+            "type": "command",
+            "command": "sh",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/scripts/hook.sh",
+              "guard"
+            ],
+            "timeout": 10
+          }
         ]
       }
     ],
@@ -13,7 +21,15 @@
       {
         "matcher": "^best-of-tree:(rival|saboteur|juror)$",
         "hooks": [
-          { "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/hook.mjs", "usage"], "timeout": 20 }
+          {
+            "type": "command",
+            "command": "sh",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/scripts/hook.sh",
+              "usage"
+            ],
+            "timeout": 20
+          }
         ]
       }
     ]

@@ -212,13 +212,13 @@ export function pace(view) {
   let reading = 0;
   return view.events.map((event, i) => {
     const gap = i ? event.at - view.events[i - 1].at : 0;
-    let wait = Math.min(2200, Math.max(gap / 6, 380));
+    let wait = Math.min(1100, Math.max(gap / 9, 320));
     if (event.type === 'say') wait = Math.max(wait, reading);
     if (['finish', 'sabotage', 'called'].includes(event.type)) wait = Math.max(1500, reading);
     if (event.type === 'verdict') wait = Math.max(1800, reading);
     if (event.type === 'bet') wait = 3200;
-    if (event.type === 'map') wait = view.verdict ? 6500 : 2000;
-    if (event.type === 'graft') wait = 4500;
+    if (event.type === 'map') wait = view.verdict ? 5600 : 2000;
+    if (event.type === 'graft') wait = 3800;
     if (event.type === 'graft-part') wait = 1500;
     if (['graft-checked', 'graft-struck', 'graft-verdict'].includes(event.type)) wait = Math.max(2000, reading);
     if (['choice', 'applied'].includes(event.type)) wait = 7000;
@@ -328,7 +328,8 @@ export function giversOf(graft) {
   return [...givers.values()];
 }
 
-export function layout(state, { width, height, up, rope = 5, lines = 'curve' }) {
+// "tiny" is for phones: no words, only the shape. A tap tells the rest.
+export function layout(state, { width, height, up, rope = 5, lines = 'curve', tiny = false }) {
   const all = state.rivals.length;
   // Without a map there is no branch to graft anything onto.
   const graft = state.map ? state.graft : null;
@@ -343,7 +344,8 @@ export function layout(state, { width, height, up, rope = 5, lines = 'curve' }) 
   const trunkStops = tree ? tree.shared.length : 0;
 
   // Sideways, the questions stand along the top.
-  const top = tree ? 92 : 40;
+  const top = tiny ? 12 : tree ? 92 : 40;
+  const stop = up ? (tiny ? 30 : 64) : tiny ? 24 : 168;
   // Room to breathe comes first. If the window is smaller, the scene scrolls.
   let label;
   let W;
@@ -352,7 +354,15 @@ export function layout(state, { width, height, up, rope = 5, lines = 'curve' }) 
   let spread;
   let step;
   let crown;
-  if (up) {
+  if (tiny) {
+    label = 0;
+    W = width;
+    root = (up ? 50 : 22) + trunkStops * stop;
+    spread = up ? 24 : 26;
+    crown = up ? 160 : 136;
+    H = up ? Math.max(height, root + spread + 38 * (rows + 0.1) + crown) : Math.max(height, 74 * n + top);
+    step = up ? Math.min(96, (H - crown - root - spread) / (rows + 0.1)) : Math.max(22, (width - crown - root - spread) / (rows + 0.3));
+  } else if (up) {
     label = Math.min(LABEL.max, Math.max(LABEL.min, (width - 48 - 36 * (n - 1)) / (n + 1)));
     W = Math.max(width, label * (n + 1) + 48 + 36 * (n - 1));
     crown = 172;
@@ -375,7 +385,7 @@ export function layout(state, { width, height, up, rope = 5, lines = 'curve' }) 
   const lane = (i) => {
     if (n === 1) return middle;
     if (!up) return top + (H - top) * ((i + 0.5) / n) - 14;
-    const edge = label + 24;
+    const edge = tiny ? Math.max(50, width / (2 * n)) : label + 24;
     return edge + ((span - 2 * edge) * i) / (n - 1);
   };
   const laneOf = Object.fromEntries(order.map((id, i) => [id, lane(i)]));
@@ -392,7 +402,7 @@ export function layout(state, { width, height, up, rope = 5, lines = 'curve' }) 
 
   if (tree) {
     tree.shared.forEach((row, k) => {
-      const u = up ? 40 + (k + 0.5) * 64 - 10 : 20 + (k + 0.5) * 168;
+      const u = up ? 40 + (k + 0.5) * stop - 10 : 20 + (k + 0.5) * stop;
       const ids = order.filter((id) => row.cells[id]);
       nodes.push({ key: `row:${row.question}`, kind: 'shared', ...at(u, middle), rivals: ids, label: `${row.cells[ids[0]].label}${ids.length < all ? ` (${ids.length} of ${all} said so)` : ''}`, question: row.question, row, wide: order.length * rope });
     });
@@ -400,7 +410,7 @@ export function layout(state, { width, height, up, rope = 5, lines = 'curve' }) 
       const u = root + spread + step * (k + (row.graft && up ? 0.42 : 0.55));
       const level = { question: row.question, row, ...at(u, middle), nodes: [] };
       // Upright, the graft explains itself, and a question would only be in the way.
-      if (!(row.graft && up)) levels.push(level);
+      if (!(row.graft && up) && !tiny) levels.push(level);
       for (const members of bundles) {
         const v = fan(u, members.reduce((sum, id) => sum + laneOf[id], 0) / members.length);
         for (const id of members) paths[id].push({ u, v: v + offset(members, id) });
@@ -500,7 +510,7 @@ export function layout(state, { width, height, up, rope = 5, lines = 'curve' }) 
     }
   } else for (const level of levels) level.room = Math.min(236, step - 22);
   const apart = n > 1 ? Math.abs(lane(1) - lane(0)) : 999;
-  return { W, H, up, label, tight: up && apart < 196 ? apart : 0, root: at(0, middle), crotch: at(root, middle), strands, nodes, levels, step };
+  return { W, H, up, tiny, label, tight: tiny ? (up ? apart : 104) : up && apart < 196 ? apart : 0, root: at(0, middle), crotch: at(root, middle), strands, nodes, levels, step };
 }
 
 export const ease = (t) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2);

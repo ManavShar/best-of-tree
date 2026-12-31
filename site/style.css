@@ -1,0 +1,53 @@
+:root { --night: #071521; --deep: #0c2b33; --moss: #1f5a50; --ink: #eef6ee; --soft: #b5cbc2; --gold: #f2d98b; --edge: rgba(200, 230, 214, .2); }
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; background: var(--night); }
+body { margin: 0; color: var(--ink); background: linear-gradient(var(--night), var(--deep) 55%, #174a44); font: 19px/1.5 'Alegreya Sans', 'Segoe UI', sans-serif; }
+a { color: var(--gold); text-underline-offset: 3px; }
+:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; border-radius: 4px; }
+header, main > section, footer { width: min(1080px, 100% - 40px); margin-inline: auto; }
+header { display: flex; justify-content: space-between; align-items: center; padding: 18px 0; }
+.brand { font: 22px 'Caprasimo', Georgia, serif; text-decoration: none; }
+nav { display: flex; gap: 22px; }
+h1, h2, h3 { font-family: 'Caprasimo', Georgia, serif; font-weight: 400; line-height: 1.1; text-wrap: balance; }
+h1 { font-size: clamp(34px, 4.6vw, 54px); max-width: 17ch; margin: 0; }
+h2 { font-size: clamp(27px, 3.4vw, 38px); margin: 0 0 20px; }
+h3 { font-size: 21px; margin: 10px 0 6px; }
+.hero { display: grid; grid-template-columns: 1.15fr 1fr; gap: 18px 44px; align-items: end; }
+.hero p { max-width: 58ch; font-size: 21px; color: var(--soft); margin: 0; }
+main > section { margin-block: 84px; }
+main > .hero { margin-block: 22px 30px; }
+main > .stage { width: min(1360px, 100% - 40px); margin-block: 0 84px; }
+iframe { display: block; width: 100%; height: min(820px, 88vh); border: 1px solid var(--edge); border-radius: 18px; background: var(--night); }
+.poster { display: none; position: relative; }
+.poster img { display: block; width: 100%; height: auto; border-radius: 14px; border: 1px solid var(--edge); }
+.poster span { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); display: flex; align-items: center; gap: 9px; padding: 13px 24px; border-radius: 99px; background: var(--ink); color: var(--night); font-weight: 700; white-space: nowrap; }
+.under { color: var(--soft); font-size: 17px; margin: 14px 0 0; }
+.sign { width: 34px; height: 34px; fill: none; stroke: var(--gold); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.poster .sign { width: 22px; height: 22px; stroke: currentColor; }
+.beats { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(225px, 1fr)); gap: 34px; }
+.beats p { margin: 0; color: var(--soft); }
+.cast { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 26px 40px; }
+.cast li { display: grid; grid-template-columns: 46px 1fr; gap: 14px; }
+.cast .badge { width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; background: var(--c); }
+.cast .sign { width: 27px; height: 27px; stroke: #0b1417; stroke-width: 2; }
+.cast h3 { margin: 0; }
+.cast p { margin: 2px 0 0; color: var(--soft); }
+.cast q { display: block; margin-top: 5px; color: var(--ink); quotes: '“' '”'; }
+.plain { max-width: 1080px; }
+.plain > :not(h2) { max-width: 66ch; }
+.plain li { margin-block: 7px; }
+table { border-collapse: collapse; margin-block: 14px; }
+th, td { text-align: left; padding: 9px 26px 9px 0; border-bottom: 1px solid var(--edge); vertical-align: top; }
+th { font-weight: 700; }
+.copy { display: flex; align-items: center; gap: 12px; max-width: 640px; margin-block: 10px; padding: 9px 9px 9px 18px; border-radius: 12px; background: #04100f; border: 1px solid var(--edge); }
+.copy code { flex: 1; overflow-x: auto; white-space: nowrap; font: 16px ui-monospace, Menlo, Consolas, monospace; }
+.copy button { font: 700 16px 'Alegreya Sans', sans-serif; min-height: 44px; padding: 0 18px; border: 0; border-radius: 8px; background: var(--gold); color: #221a04; cursor: pointer; }
+footer { display: flex; flex-wrap: wrap; gap: 6px 26px; justify-content: space-between; padding: 26px 0 40px; border-top: 1px solid var(--edge); color: var(--soft); font-size: 16px; }
+@media (max-width: 900px) {
+  .hero { grid-template-columns: 1fr; }
+  iframe { display: none; }
+  .poster { display: block; }
+  main > section { margin-block: 60px; }
+  th, td { padding-right: 14px; }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }

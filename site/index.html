@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; font-src data:; img-src 'self' data:; frame-src 'self'; script-src 'sha256-{{SCRIPT_HASH}}'; base-uri 'none'; form-action 'none'">
+<title>Best of Tree: see the roads your AI didn't take</title>
+<meta name="description" content="A free Claude Code plugin. Rival developers with different beliefs build the same task, and you see where their decisions split. Watch a real race in your browser.">
+<meta property="og:title" content="Best of Tree">
+<meta property="og:description" content="One task. Several developers who can't agree. Watch a real race and bet on who the jury picks.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="{{ADDRESS}}">
+<meta property="og:image" content="{{ADDRESS}}card.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icon.png">
+<style>{{FONTS}}
+{{STYLE}}</style>
+</head>
+<body>
+<header>
+  <a class="brand" href="#top">Best of Tree</a>
+  <nav><a href="#install">Install</a><a href="https://github.com/ManavShar/best-of-tree">GitHub</a></nav>
+</header>
+<main id="top">
+  <section class="hero">
+    <h1>One task. Several developers who can’t agree.</h1>
+    <p>When an AI writes code for you, it makes dozens of choices and shows you one result. Best of Tree is a free <a href="https://code.claude.com">Claude Code</a> plugin that shows you the roads it didn’t take.</p>
+  </section>
+
+  <section class="stage" aria-label="A real race">
+    <iframe src="race.html" title="A real race that you can watch and bet on" loading="eager"></iframe>
+    <a class="poster" href="race.html"><img src="race.webp" width="1600" height="900" alt="A glowing tree with four crowns. The Minimalist, a hybrid that won its duel, the Architect and the Paranoid."><span>{{SIGN play}} Watch a real race</span></a>
+    <p class="under">A real race on a tiny shop. Nothing is scripted, not even the jokes. <a href="race.html">Open it in full size</a></p>
+  </section>
+
+  <section>
+    <h2>What happens in a race</h2>
+    <ol class="beats">
+      <li>{{SIGN minimalist}}<h3>Rivals build it</h3><p>Three or more developers with different beliefs each build your task in their own copy of your project. You see where their decisions split.</p></li>
+      <li>{{SIGN saboteur}}<h3>The Saboteur attacks</h3><p>It tries to break every version, and has to prove it with a script that works twice in a locked box.</p></li>
+      <li>{{SIGN juror}}<h3>A blind jury decides</h3><p>Two jurors compare the versions without knowing who wrote what. You can bet on who they’ll pick.</p></li>
+      <li>{{SIGN pick}}<h3>You have the last word</h3><p>Keep one, grow a hybrid of the best parts, or take none. Nothing touches your files until you say yes.</p></li>
+    </ol>
+  </section>
+
+  <section>
+    <h2>Meet them</h2>
+    <ul class="cast">{{CAST}}</ul>
+    <p class="under">They remember what broke them in earlier races. You can also <a href="https://github.com/ManavShar/best-of-tree/blob/main/docs/making-a-rival.md">make your own</a>.</p>
+  </section>
+
+  <section class="plain">
+    <h2>What it costs</h2>
+    <p>It’s free, and there’s no extra API key. But a race uses your normal Claude plan, and several developers cost more than one.</p>
+    {{COST}}
+  </section>
+
+  <section class="plain">
+    <h2>What it does on your computer</h2>
+    <ul>
+      <li>It works in copies of your project, inside a hidden folder that git ignores.</li>
+      <li>It runs your project’s tests, and attack scripts in a locked box with no internet.</li>
+      <li>It approves its own race commands, so you aren’t asked about each one. It never approves applying a version. You do.</li>
+      <li>It opens a page that only your computer can see.</li>
+      <li>It sends nothing to anyone. No statistics, no account.</li>
+    </ul>
+    <p><a href="https://github.com/ManavShar/best-of-tree/blob/main/docs/guide.md#what-it-does-on-your-computer">The full list</a>, and all of the code, is on GitHub.</p>
+  </section>
+
+  <section id="install">
+    <h2>Try it on something you’ll live with</h2>
+    <p>You need Claude Code, git, and Node.js 20 or later. Type these in Claude Code, one after the other:</p>
+    <div class="copy"><code>/plugin marketplace add ManavShar/best-of-tree</code><button type="button">Copy</button></div>
+    <div class="copy"><code>/plugin install best-of-tree@best-of-tree</code><button type="button">Copy</button></div>
+    <p>Then, in a project of yours:</p>
+    <div class="copy"><code>/bestoftree "add login"</code><button type="button">Copy</button></div>
+    <p class="under">{{NOT_YET}}</p>
+  </section>
+</main>
+<footer><a href="https://github.com/ManavShar/best-of-tree">Free and open source, MIT license</a> <span>This page counts nobody and loads nothing from anywhere else.</span></footer>
+<script>{{SCRIPT}}</script>
+</body>
+</html>

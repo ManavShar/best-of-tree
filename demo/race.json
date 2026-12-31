@@ -3,21 +3,21 @@
  "rivals": [
   {
    "id": "minimalist",
+   "color": "#5FD3C4",
    "name": "The Minimalist",
-   "belief": "The best code is the code you didn't write.",
-   "color": "#5FD3C4"
+   "belief": "The best code is the code you didn't write."
   },
   {
    "id": "paranoid",
+   "color": "#F0745C",
    "name": "The Paranoid",
-   "belief": "Everything will go wrong, so plan for it.",
-   "color": "#F0745C"
+   "belief": "Everything will go wrong, so plan for it."
   },
   {
    "id": "architect",
+   "color": "#A9D65A",
    "name": "The Architect",
-   "belief": "Build for what comes next.",
-   "color": "#A9D65A"
+   "belief": "Build for what comes next."
   }
  ],
  "reasons": {
@@ -32,347 +32,462 @@
    "type": "start"
   },
   {
-   "at": 15500,
+   "at": 22800,
    "type": "stage",
    "rival": "minimalist",
    "stage": "building"
   },
   {
-   "at": 15500,
+   "at": 22800,
    "type": "decision",
    "rival": "minimalist",
    "id": "minimalist#1",
-   "question": "Where does the ordering code live?",
-   "choice": "One placeOrder function in the existing file",
-   "over": "New order and inventory modules",
-   "why": "The file is 18 lines long and ordering uses its items and its total."
+   "question": "How is stock represented?",
+   "choice": "A plain Map of sku to count, passed into placeOrder",
+   "over": "A stock module with its own file functions",
+   "why": "Map already does get and set, and has no inherited keys that could pass for products."
   },
   {
-   "at": 15500,
+   "at": 22800,
    "type": "decision",
    "rival": "minimalist",
    "id": "minimalist#2",
-   "question": "How is stock represented?",
-   "choice": "A plain Map of sku to count, passed in by the caller",
-   "over": "An inventory class, or a stock field on each item",
-   "why": "Map already has get and set, and cart items are copies, so a stock field on them would go stale."
+   "question": "What happens when one item is short?",
+   "choice": "The whole order is refused and stock and cart stay untouched",
+   "over": "Shipping whatever is available",
+   "why": "Checking every line before changing anything needs no rollback, and customers get what they asked for or a clear reason."
   },
   {
-   "at": 15500,
+   "at": 22800,
    "type": "decision",
    "rival": "minimalist",
    "id": "minimalist#3",
-   "question": "What happens when one item is short?",
-   "choice": "Throw naming the item, before any stock is touched",
-   "over": "Ship what is available, or deduct and roll back",
-   "why": "Checking everything first means there is never anything to undo."
+   "question": "What stops the same cart being ordered twice?",
+   "choice": "The items move from the cart to the order, so a second try finds an empty cart",
+   "over": "Order ids or a placed flag on the cart",
+   "why": "An emptied cart is what customers expect after checkout and needs no extra state."
   },
   {
-   "at": 15500,
+   "at": 22800,
    "type": "decision",
    "rival": "minimalist",
    "id": "minimalist#4",
-   "question": "What happens to the cart after ordering?",
-   "choice": "Its items move to the order and the cart is left empty; ordering an empty cart throws",
-   "over": "Leave the cart as it was and let the caller clear it",
-   "why": "Submitting twice then cannot take the stock twice, with no order ids or status flags."
+   "memory": true,
+   "question": "What happens to lines with a negative or zero quantity?",
+   "choice": "Negative lines are refused at ordering, zero lines are left out, and total() still accepts both",
+   "over": "Rejecting them in addItem",
+   "why": "A negative order would create stock, but adding -1 is the only way to take something out of a cart, so addItem has to keep allowing it."
   },
   {
-   "at": 20700,
+   "at": 32900,
+   "type": "stage",
+   "rival": "architect",
+   "stage": "building"
+  },
+  {
+   "at": 32900,
+   "type": "decision",
+   "rival": "architect",
+   "id": "architect#1",
+   "question": "Where does stock live and who may change it?",
+   "choice": "In its own module; orders can only ask it to take a whole list of lines",
+   "over": "A plain object of counts that the order code decrements",
+   "why": "Stock is the part most likely to move into a database, and then only this module is replaced"
+  },
+  {
+   "at": 32900,
+   "type": "decision",
+   "rival": "architect",
+   "id": "architect#2",
+   "memory": true,
+   "question": "How is overselling prevented when two carts want the last item?",
+   "choice": "One all-or-nothing take() that checks every line and then takes, in a single call",
+   "over": "Checking when items enter the cart, or a separate check followed by a decrement",
+   "why": "With check and take as one operation, no caller can get in between, and a refused order leaves stock untouched"
+  },
+  {
+   "at": 32900,
+   "type": "decision",
+   "rival": "architect",
+   "id": "architect#3",
+   "memory": true,
+   "question": "What happens to zero or negative quantities in the cart?",
+   "choice": "Zero lines are left out of the order; stock refuses to take anything but positive whole numbers",
+   "over": "Making addItem reject them",
+   "why": "A negative addItem is the only way to lower a quantity today, but taking a negative amount would create stock"
+  },
+  {
+   "at": 32900,
+   "type": "decision",
+   "rival": "architect",
+   "id": "architect#4",
+   "question": "What is an order?",
+   "choice": "Its own record with id, time, copied lines and total; the cart is emptied",
+   "over": "Returning the cart marked as ordered",
+   "why": "An order must keep the prices that were agreed, and emptying the cart stops it being ordered twice"
+  },
+  {
+   "at": 33700,
    "type": "stage",
    "rival": "paranoid",
    "stage": "building"
   },
   {
-   "at": 20700,
+   "at": 33700,
    "type": "decision",
    "rival": "paranoid",
    "id": "paranoid#1",
    "question": "What happens when only some of the items are in stock?",
-   "choice": "Refuse the whole order, change nothing, and list every short item in the error",
-   "over": "Ship what is available, or stop at the first short item",
-   "why": "A half-taken order loses stock quietly, and naming one shortage at a time makes the customer retry over and over"
+   "choice": "Refuse the whole order, change nothing, and list every short item with requested and available counts",
+   "over": "Shipping what is available, or stopping at the first short item",
+   "why": "A half-taken order is the hardest failure to undo, and customers should fix their cart once, not once per item"
   },
   {
-   "at": 20700,
+   "at": 33700,
    "type": "decision",
    "rival": "paranoid",
    "id": "paranoid#2",
-   "question": "What stops the same cart being ordered twice?",
-   "choice": "A successful order empties the cart, so a second submit fails as an empty cart",
-   "over": "Leaving the cart alone, or asking callers for an idempotency key",
-   "why": "A double click must not take stock twice, and this protects callers who never think about it"
+   "question": "What stops the same cart from being ordered twice?",
+   "choice": "A successful order empties the cart, and an empty cart is refused with its own error code",
+   "over": "Leaving the cart alone and trusting the caller to clear it",
+   "why": "A double click would otherwise take the stock twice without anyone noticing"
   },
   {
-   "at": 20700,
+   "at": 33700,
    "type": "decision",
    "rival": "paranoid",
    "id": "paranoid#3",
    "question": "Where are bad quantities caught?",
-   "choice": "In placeOrder, before stock is touched; lines at zero are ignored",
-   "over": "Making addItem reject them",
-   "why": "addItem with a negative number is the only way to lower a quantity today, so refusing it there could break callers"
+   "choice": "When the order is placed, on the final quantity of each line",
+   "over": "Rejecting them in addItem",
+   "why": "Adding -1 is a workable way to lower a quantity today, but an order for -3 mugs would create three mugs"
   },
   {
-   "at": 27500,
-   "type": "stage",
-   "rival": "architect",
-   "stage": "building"
-  },
-  {
-   "at": 27500,
-   "type": "decision",
-   "rival": "architect",
-   "id": "architect#1",
-   "question": "Where does stock live?",
-   "choice": "Its own object in a file, passed into placeOrder, with take(lines) and available(sku)",
-   "over": "A stock number on each item, or a module-level map",
-   "why": "In-memory stock is the part most likely to be replaced by a database, so that is the one place with an interface"
-  },
-  {
-   "at": 27500,
-   "type": "decision",
-   "rival": "architect",
-   "id": "architect#2",
-   "question": "Is placing an order synchronous or asynchronous?",
-   "choice": "Asynchronous from day one",
-   "over": "Synchronous like the rest of the cart",
-   "why": "Real stock will sit behind I/O, and turning a sync function async later means changing every caller"
-  },
-  {
-   "at": 27500,
-   "type": "decision",
-   "rival": "architect",
-   "id": "architect#3",
-   "question": "How are items checked and taken out of stock?",
-   "choice": "One all-or-nothing take(lines) that reports every shortage",
-   "over": "Separate check and decrement calls made by the order code",
-   "why": "With a check and a decrement apart, two async orders could both pass the check for the last mug"
-  },
-  {
-   "at": 27500,
-   "type": "say",
-   "rival": "architect",
-   "text": "The shop has two functions for adding mugs and no concept of owning any. I have founded a Ministry of Stock. It has one minister and he only does mugs."
-  },
-  {
-   "at": 28300,
+   "at": 37800,
    "type": "stage",
    "rival": "minimalist",
    "stage": "testing"
   },
   {
-   "at": 28300,
+   "at": 37800,
    "type": "say",
    "rival": "minimalist",
-   "text": "The inventory system is a Map. It shipped with the language and has had no meetings about it."
+   "text": "Removing a mug from this cart means buying minus one mug. I could have written removeItem. I wrote a filter and moved on."
   },
   {
-   "at": 30500,
+   "at": 41400,
    "type": "stage",
    "rival": "minimalist",
    "stage": "done"
   },
   {
-   "at": 41000,
-   "type": "stage",
-   "rival": "paranoid",
-   "stage": "testing"
-  },
-  {
-   "at": 41000,
-   "type": "decision",
-   "rival": "paranoid",
-   "id": "paranoid#4",
-   "question": "How are two orders for the last item kept apart?",
-   "choice": "Check and update in one synchronous function, with a comment saying why it must stay that way",
-   "over": "An async function with a lock or reservations",
-   "why": "Stock lives in memory in one process, so nothing can run between the check and the update; a lock would guard against nothing"
-  },
-  {
-   "at": 41000,
-   "type": "say",
-   "rival": "paranoid",
-   "text": "I tested ordering minus five mugs. Without the check, the shop pays you and gains five mugs, which is technically a supplier."
-  },
-  {
-   "at": 43300,
-   "type": "stage",
-   "rival": "paranoid",
-   "stage": "done"
-  },
-  {
-   "at": 51900,
+   "at": 54300,
    "type": "stage",
    "rival": "architect",
    "stage": "testing"
   },
   {
-   "at": 51900,
-   "type": "decision",
-   "rival": "architect",
-   "id": "architect#4",
-   "question": "What happens to the cart when an order is placed?",
-   "choice": "It is emptied before waiting on stock, and refilled if the order fails",
-   "over": "Clearing it after success, or leaving it to the caller",
-   "why": "Async ordering opens a gap where a second click could order the same cart twice"
-  },
-  {
-   "at": 51900,
+   "at": 54300,
    "type": "decision",
    "rival": "architect",
    "id": "architect#5",
-   "question": "How does the caller learn an order was refused?",
-   "choice": "A result with ok, a reason and any shortages; only bugs and broken stock throw",
-   "over": "Throwing an error for every refusal",
-   "why": "Being out of stock is a normal answer, and a later refusal such as a declined payment is just another reason"
+   "question": "How does the customer learn that something is short?",
+   "choice": "An OutOfStockError listing every short item with requested and available units",
+   "over": "Returning null or false, or stopping at the first short item",
+   "why": "A shop page can then show everything to fix at once, and a refusal cannot be mistaken for an order"
   },
   {
-   "at": 55600,
+   "at": 54300,
    "type": "say",
    "rival": "architect",
-   "text": "They both finished while I was explaining to a Map that it may one day be replaced by a database. It took it well."
+   "text": "Every order gets a universally unique ID. The shop sells a mug and a pen, but should another galaxy also sell a mug, we will not be confused."
   },
   {
-   "at": 55600,
+   "at": 56800,
    "type": "stage",
    "rival": "architect",
    "stage": "done"
   },
   {
-   "at": 63900,
+   "at": 56800,
+   "type": "say",
+   "rival": "architect",
+   "text": "The Minimalist finished while I was still deciding what an order fundamentally is. I now know. It has five parts."
+  },
+  {
+   "at": 58200,
+   "type": "stage",
+   "rival": "paranoid",
+   "stage": "testing"
+  },
+  {
+   "at": 58200,
+   "type": "decision",
+   "rival": "paranoid",
+   "id": "paranoid#4",
+   "question": "How are two customers kept from buying the same last item?",
+   "choice": "Check and take in one synchronous function, with every step that can fail before the first change",
+   "over": "An async function with locks or reservations",
+   "why": "Within one process nothing can run between the check and the take, so a lock would guard against nothing"
+  },
+  {
+   "at": 58200,
+   "type": "decision",
+   "rival": "paranoid",
+   "id": "paranoid#5",
+   "question": "How is stock looked up by sku?",
+   "choice": "A Map with string keys, summing cart lines that share a sku",
+   "over": "A plain object read line by line",
+   "why": "The cart keeps sku 1 and sku '1' as two lines, and each could pass the stock check alone while together they oversell"
+  },
+  {
+   "at": 58200,
+   "type": "say",
+   "rival": "paranoid",
+   "text": "I tested a product whose sku is 'constructor'. Nobody sells one. Nobody sold one last time either, until the import."
+  },
+  {
+   "at": 61700,
+   "type": "stage",
+   "rival": "paranoid",
+   "stage": "done"
+  },
+  {
+   "at": 61700,
+   "type": "say",
+   "rival": "paranoid",
+   "text": "Both rivals finished while I was still trying to order minus three mugs. I hope theirs said no."
+  },
+  {
+   "at": 69500,
    "type": "finish"
   },
   {
-   "at": 63900,
+   "at": 69500,
    "type": "bets"
   },
   {
-   "at": 105900,
+   "at": 71300,
+   "type": "called",
+   "who": "saboteur"
+  },
+  {
+   "at": 104800,
    "type": "stage",
    "rival": "saboteur",
    "stage": "building"
   },
   {
-   "at": 105900,
+   "at": 104800,
    "type": "attack",
    "severity": "serious",
-   "title": "Pay for a mug with minus six pens",
-   "expected": "Refuse the negative quantity, or at least never hand over a mug for nothing",
-   "because": "Placing an order should never give goods away or add stock. One mug at 900 plus minus six pens at 150 comes to zero.",
+   "title": "Order two mugs that have no price",
+   "expected": "Refuse it and leave the stock alone, or at least produce an order with a real total",
+   "because": "The shop would hand over stock for an order whose total is not a number. Nobody can charge that, and the cart is already emptied.",
    "name": "a1"
   },
   {
-   "at": 105900,
+   "at": 104800,
    "type": "attack",
    "severity": "serious",
-   "title": "Leave the quantity box blank, then order 1000 mugs",
-   "expected": "Refuse the blank order and keep the count at 5, so 1000 mugs stay out of reach",
-   "because": "parseInt of an empty box is NaN, an ordinary web form accident. One bad order must not destroy the stock count for everyone after it.",
+   "title": "Order product 101, with five on the shelf",
+   "expected": "The order goes through and three are left",
+   "because": "Numeric product ids are common and the cart accepts them. Stock was filled the way the version intends, so an item on the shelf should be sellable.",
    "name": "a2"
   },
   {
-   "at": 105900,
+   "at": 104800,
    "type": "attack",
-   "severity": "serious",
-   "title": "Two customers go for the last mug at the same time",
-   "expected": "One order succeeds, one is refused, and stock ends at 0",
-   "because": "Taking items out of stock exists so the same item is not sold twice.",
+   "severity": "minor",
+   "title": "Put a mug back, then order the pen",
+   "expected": "The pen is ordered and the mug stays in stock",
+   "because": "addItem with -1 is the cart's only way to take something out, and it leaves a line with quantity 0. A customer who changed their mind should still be able to buy the rest. Marked minor because the task does not mention removing items, and…",
    "name": "a3"
   },
   {
-   "at": 105900,
+   "at": 104800,
    "type": "attack",
    "severity": "minor",
-   "title": "Take the mug back out of the cart, then order a pen",
-   "expected": "The pen is ordered and only the pen leaves stock",
-   "because": "addItem with -1 is the only cart function that can lower a quantity, and it leaves a line at zero. The customer still wants a valid pen. The task does not mention removing items, so this is minor.",
+   "title": "Merge two carts of two mugs, with three in stock",
+   "expected": "Refuse it, and never let stock fall below zero",
+   "because": "Selling four mugs out of three is what taking items out of stock should prevent. Marked minor because addItem merges equal items itself: this needs a cart whose lines were joined by the caller, such as a guest cart joined to a saved one.",
    "name": "a4"
   },
   {
-   "at": 105900,
+   "at": 104800,
    "type": "attack",
-   "severity": "minor",
-   "title": "Order a product that has no price yet",
-   "expected": "Refuse it and leave stock alone, rather than record an order with total NaN",
-   "because": "An order that takes stock but has no usable total cannot be charged. The task does not ask for price checks and the catalogue is partly to blame, so this is minor.",
+   "severity": "serious",
+   "title": "Ask for too many pens, then settle for fewer",
+   "expected": "The first try changes nothing, the second takes exactly what was ordered",
+   "because": "Running short and trying again is ordinary shopping. Stock taken by the refused try would be lost.",
    "name": "a5"
   },
   {
-   "at": 105900,
-   "type": "attack",
-   "severity": "minor",
-   "title": "Order product number 101, with five on the shelf",
-   "expected": "The order goes through and stock drops from 5 to 4",
-   "because": "Numeric product ids are common and the cart accepts them. Saying out of stock with five available loses a sale. The project's own examples use text skus, so this is minor.",
-   "name": "a6"
-  },
-  {
-   "at": 159300,
+   "at": 151400,
    "type": "stage",
    "rival": "saboteur",
    "stage": "testing"
   },
   {
-   "at": 174800,
-   "type": "attack",
-   "severity": "minor",
-   "title": "Take the mug back out of the cart, then order a pen",
-   "expected": "The pen is ordered and only the pen leaves stock",
-   "because": "addItem with -1 is the only cart function that can lower a quantity, and it leaves a line at zero. The customer still wants a valid pen. Debatable, so minor: the task does not mention removing items, and refusing a zero quantity can be a…",
-   "name": "a4"
-  },
-  {
-   "at": 174800,
+   "at": 163600,
    "type": "stage",
    "rival": "saboteur",
    "stage": "done"
   },
   {
-   "at": 184000,
+   "at": 171900,
    "type": "sabotage"
   },
   {
-   "at": 184000,
+   "at": 171900,
    "type": "say",
    "rival": "saboteur",
-   "text": "Version B, I paid for a mug with minus six pens. Total: 0. You also wrote down that you now own 26 pens."
+   "text": "I bought two mugs from B and C for NaN cents. They thanked me and emptied my cart. I'm still looking for the right change."
   },
   {
-   "at": 184000,
+   "at": 171900,
    "type": "say",
    "rival": "saboteur",
-   "text": "I left the quantity box blank and B now stocks NaN mugs. I then ordered a thousand of them, and B said yes."
+   "text": "C has five of product 101 on the shelf and tells me it's sold out. The label says \"101\" and I asked for 101. My mistake, clearly."
   },
   {
-   "at": 184000,
+   "at": 171900,
    "type": "say",
    "rival": "saboteur",
-   "text": "Version A refused my negative pens, my blank box and my priceless hat. I had to become product number 101 to get anywhere. Well played."
+   "text": "I put the mug back, and A won't sell me a pen until I explain the zero mugs."
   },
   {
-   "at": 217100,
+   "at": 171900,
+   "type": "say",
+   "rival": "saboteur",
+   "text": "B sold four mugs out of three. Somebody is getting a very light parcel."
+  },
+  {
+   "at": 173900,
+   "type": "called",
+   "who": "jury"
+  },
+  {
+   "at": 202500,
    "type": "decided",
    "juror": 2
   },
   {
-   "at": 217400,
+   "at": 202500,
+   "type": "say",
+   "juror": 2,
+   "text": "Version C checks for a product called 'constructor', but not for a customer who puts back a mug. The court has met this customer."
+  },
+  {
+   "at": 207900,
    "type": "decided",
    "juror": 1
   },
   {
-   "at": 221000,
+   "at": 212300,
    "type": "verdict"
   },
   {
-   "at": 300600,
+   "at": 223400,
    "type": "map"
+  },
+  {
+   "at": 4393600,
+   "type": "graft"
+  },
+  {
+   "at": 4411100,
+   "type": "graft-stage",
+   "stage": "building"
+  },
+  {
+   "at": 4411100,
+   "type": "say",
+   "rival": "hybrid",
+   "text": "The Architect opened a stock module to add up two mugs and two mugs. addItem has been doing that since before we got here."
+  },
+  {
+   "at": 4424900,
+   "type": "graft-stage",
+   "stage": "testing"
+  },
+  {
+   "at": 4424900,
+   "type": "graft-part",
+   "part": 1,
+   "did": "adapted",
+   "how": "Lines are merged per sku into a second cart with the existing addItem, and stock is checked and reduced from that."
+  },
+  {
+   "at": 4424900,
+   "type": "graft-part",
+   "part": 2,
+   "did": "adapted",
+   "how": "A price that isn't a whole number of cents, 0 or more, is refused next to the quantity check, before stock is touched."
+  },
+  {
+   "at": 4424900,
+   "type": "graft-part",
+   "part": 3,
+   "did": "adapted",
+   "how": "Every short item gets the existing 'Not enough ...' sentence, joined with semicolons in one plain Error; no error class."
+  },
+  {
+   "at": 4424900,
+   "type": "graft-stage",
+   "stage": "done"
+  },
+  {
+   "at": 4431000,
+   "type": "graft-checked"
+  },
+  {
+   "at": 4435600,
+   "type": "graft-called",
+   "who": "saboteur"
+  },
+  {
+   "at": 4509800,
+   "type": "graft-struck"
+  },
+  {
+   "at": 4509800,
+   "type": "say",
+   "rival": "saboteur",
+   "text": "I left B's shop with two mugs and 1800 cents of B's money. Lovely place. I shall be back for the other three."
+  },
+  {
+   "at": 4509800,
+   "type": "say",
+   "rival": "saboteur",
+   "text": "Nobody knew how many mugs there were, so A and B each sold me a thousand. There are now NaN left."
+  },
+  {
+   "at": 4509800,
+   "type": "say",
+   "rival": "saboteur",
+   "text": "A looked at my 895.5-cent mug and declined to saw a cent in half. Very proper. I'm not upset."
+  },
+  {
+   "at": 4511400,
+   "type": "graft-called",
+   "who": "jury"
+  },
+  {
+   "at": 4542100,
+   "type": "say",
+   "juror": 1,
+   "text": "Version B will sell two mugs for a total of NaN. The court has asked the bank, and the bank would rather not."
+  },
+  {
+   "at": 4546500,
+   "type": "graft-verdict"
   }
  ],
  "results": {
   "minimalist": {
    "outcome": "built",
-   "added": 53,
+   "added": 62,
    "removed": 1,
    "files": 2,
    "tests": "passed",
@@ -383,7 +498,7 @@
   },
   "paranoid": {
    "outcome": "built",
-   "added": 143,
+   "added": 170,
    "removed": 0,
    "files": 2,
    "tests": "passed",
@@ -391,7 +506,7 @@
   },
   "architect": {
    "outcome": "built",
-   "added": 166,
+   "added": 171,
    "removed": 0,
    "files": 3,
    "tests": "passed",
@@ -410,126 +525,115 @@
    {
     "name": "a1",
     "severity": "serious",
-    "title": "Pay for a mug with minus six pens",
-    "expected": "Refuse the negative quantity, or at least never hand over a mug for nothing",
-    "because": "Placing an order should never give goods away or add stock. One mug at 900 plus minus six pens at 150 comes to zero.",
+    "old": false,
+    "learned": false,
+    "title": "Order two mugs that have no price",
+    "expected": "Refuse it and leave the stock alone, or at least produce an order with a real total",
+    "because": "The shop would hand over stock for an order whose total is not a number. Nobody can charge that, and the cart is already emptied.",
     "results": {
      "paranoid": {
       "outcome": "held",
-      "saw": "refused (Quantity for pen must be a whole number), mugs 5 -> 5, pens 20 -> 20"
+      "saw": "refused (Price of \"mug\" must be a whole number of cents, 0 or more), mugs in stock went from 5 to 5"
      },
      "minimalist": {
       "outcome": "broke",
-      "saw": "order accepted, total 0, mugs 5 -> 4, pens 20 -> 26"
+      "saw": "order accepted with total NaN, mugs in stock went from 5 to 3"
      },
      "architect": {
-      "outcome": "held",
-      "saw": "refused (Cannot take -6 of pen), mugs 5 -> 5, pens 20 -> 20"
+      "outcome": "broke",
+      "saw": "order accepted with total NaN, mugs in stock went from 5 to 3"
      }
     }
    },
    {
     "name": "a2",
     "severity": "serious",
-    "title": "Leave the quantity box blank, then order 1000 mugs",
-    "expected": "Refuse the blank order and keep the count at 5, so 1000 mugs stay out of reach",
-    "because": "parseInt of an empty box is NaN, an ordinary web form accident. One bad order must not destroy the stock count for everyone after it.",
+    "old": false,
+    "learned": false,
+    "title": "Order product 101, with five on the shelf",
+    "expected": "The order goes through and three are left",
+    "because": "Numeric product ids are common and the cart accepts them. Stock was filled the way the version intends, so an item on the shelf should be sellable.",
     "results": {
      "paranoid": {
       "outcome": "held",
-      "saw": "blank order refused, mugs 5 -> 5, then an order for 1000 mugs was refused"
+      "saw": "ordering 2 of product 101 with 5 in stock was accepted, total 1800, 3 left"
      },
      "minimalist": {
-      "outcome": "broke",
-      "saw": "blank order accepted, mugs 5 -> NaN, then an order for 1000 mugs was accepted"
+      "outcome": "held",
+      "saw": "ordering 2 of product 101 with 5 in stock was accepted, total 1800, 3 left"
      },
      "architect": {
-      "outcome": "held",
-      "saw": "blank order refused, mugs 5 -> 5, then an order for 1000 mugs was refused"
+      "outcome": "broke",
+      "saw": "ordering 2 of product 101 with 5 in stock was refused (Not enough stock for: 101), 5 left"
      }
     }
    },
    {
     "name": "a3",
-    "severity": "serious",
-    "title": "Two customers go for the last mug at the same time",
-    "expected": "One order succeeds, one is refused, and stock ends at 0",
-    "because": "Taking items out of stock exists so the same item is not sold twice.",
+    "severity": "minor",
+    "old": false,
+    "learned": false,
+    "title": "Put a mug back, then order the pen",
+    "expected": "The pen is ordered and the mug stays in stock",
+    "because": "addItem with -1 is the cart's only way to take something out, and it leaves a line with quantity 0. A customer who changed their mind should still be able to buy the rest. Marked minor because the task does not mention removing items, and…",
     "results": {
      "paranoid": {
-      "outcome": "held",
-      "saw": "1 of 2 customers got the last mug, stock is 0"
+      "outcome": "broke",
+      "saw": "after putting the mug back, the pen order was refused (Quantity of \"mug\" must be a whole number, 1 or more), stock is 5 mugs and 5 pens"
      },
      "minimalist": {
       "outcome": "held",
-      "saw": "1 of 2 customers got the last mug, stock is 0"
+      "saw": "after putting the mug back, the pen order was accepted, total 150, stock is 5 mugs and 4 pens"
      },
      "architect": {
       "outcome": "held",
-      "saw": "1 of 2 customers got the last mug, stock is 0"
+      "saw": "after putting the mug back, the pen order was accepted, total 150, stock is 5 mugs and 4 pens"
      }
     }
    },
    {
     "name": "a4",
     "severity": "minor",
-    "title": "Take the mug back out of the cart, then order a pen",
-    "expected": "The pen is ordered and only the pen leaves stock",
-    "because": "addItem with -1 is the only cart function that can lower a quantity, and it leaves a line at zero. The customer still wants a valid pen. Debatable, so minor: the task does not mention removing items, and refusing a zero quantity can be a…",
+    "old": true,
+    "learned": false,
+    "title": "Merge two carts of two mugs, with three in stock",
+    "expected": "Refuse it, and never let stock fall below zero",
+    "because": "Selling four mugs out of three is what taking items out of stock should prevent. Marked minor because addItem merges equal items itself: this needs a cart whose lines were joined by the caller, such as a guest cart joined to a saved one.",
     "results": {
+     "minimalist": {
+      "outcome": "broke",
+      "saw": "4 mugs from a stock of 3 were sold, stock is now -1"
+     },
      "paranoid": {
       "outcome": "held",
-      "saw": "pen ordered for 150, mugs 5 -> 5, pens 5 -> 4"
-     },
-     "minimalist": {
-      "outcome": "held",
-      "saw": "pen ordered for 150, mugs 5 -> 5, pens 5 -> 4"
+      "saw": "4 mugs from a stock of 3 were refused (Not enough stock for: mug), stock is now 3"
      },
      "architect": {
-      "outcome": "broke",
-      "saw": "pen order refused (Cannot take 0 of mug), mugs 5 -> 5, pens 5 -> 5"
+      "outcome": "held",
+      "saw": "4 mugs from a stock of 3 were refused (Not enough stock for: mug), stock is now 3"
      }
     }
    },
    {
     "name": "a5",
-    "severity": "minor",
-    "title": "Order a product that has no price yet",
-    "expected": "Refuse it and leave stock alone, rather than record an order with total NaN",
-    "because": "An order that takes stock but has no usable total cannot be charged. The task does not ask for price checks and the catalogue is partly to blame, so this is minor.",
+    "severity": "serious",
+    "old": false,
+    "learned": false,
+    "title": "Ask for too many pens, then settle for fewer",
+    "expected": "The first try changes nothing, the second takes exactly what was ordered",
+    "because": "Running short and trying again is ordinary shopping. Stock taken by the refused try would be lost.",
     "results": {
-     "paranoid": {
-      "outcome": "held",
-      "saw": "refused (Price for hat must be a whole number of cents), hats 5 -> 5"
-     },
-     "minimalist": {
-      "outcome": "broke",
-      "saw": "order accepted, total NaN, hats 5 -> 3"
-     },
-     "architect": {
-      "outcome": "broke",
-      "saw": "order accepted, total NaN, hats 5 -> 3"
-     }
-    }
-   },
-   {
-    "name": "a6",
-    "severity": "minor",
-    "title": "Order product number 101, with five on the shelf",
-    "expected": "The order goes through and stock drops from 5 to 4",
-    "because": "Numeric product ids are common and the cart accepts them. Saying out of stock with five available loses a sale. The project's own examples use text skus, so this is minor.",
-    "results": {
-     "paranoid": {
-      "outcome": "broke",
-      "saw": "refused (Not enough stock for: 101), stock of 101 and 102 went from 5 and 5 to 5 and 5"
-     },
      "minimalist": {
       "outcome": "held",
-      "saw": "order accepted, stock of 101 and 102 went from 5 and 5 to 4 and 5"
+      "saw": "first try refused leaving 5 mugs, 3 pens; second try accepted, total 2250, leaving 3 mugs, 0 pens"
+     },
+     "paranoid": {
+      "outcome": "held",
+      "saw": "first try refused leaving 5 mugs, 3 pens; second try accepted, total 2250, leaving 3 mugs, 0 pens"
      },
      "architect": {
-      "outcome": "broke",
-      "saw": "refused (out-of-stock), stock of 101 and 102 went from 5 and 5 to 5 and 5"
+      "outcome": "held",
+      "saw": "first try refused leaving 5 mugs, 3 pens; second try accepted, total 2250, leaving 3 mugs, 0 pens"
      }
     }
    }
@@ -537,290 +641,256 @@
  },
  "map": [
   {
-   "question": "What is checked before stock is taken?",
+   "question": "What if an item was put back (quantity 0)?",
    "result": "split",
    "cells": {
     "minimalist": {
-     "decision": "minimalist#3",
-     "label": "only enough stock",
-     "brokenBy": [
-      "a1",
-      "a2",
-      "a5"
-     ]
-    },
-    "paranoid": {
-     "decision": "paranoid#3",
-     "label": "quantity and price, skips zero lines"
+     "decision": "minimalist#4",
+     "label": "left out of the order"
     },
     "architect": {
      "decision": "architect#3",
-     "label": "quantity, zero refused",
+     "label": "left out of the order"
+    },
+    "paranoid": {
+     "decision": "paranoid#3",
+     "label": "whole order refused",
      "brokenBy": [
-      "a4",
-      "a5"
+      "a3"
      ]
     }
    }
   },
   {
-   "question": "How does ordering avoid overselling?",
+   "question": "How is stock kept and counted?",
    "result": "split",
    "cells": {
-    "paranoid": {
-     "decision": "paranoid#4",
-     "label": "synchronous, no waiting"
+    "minimalist": {
+     "decision": "minimalist#1",
+     "label": "plain Map, line by line",
+     "brokenBy": [
+      "a4"
+     ]
     },
     "architect": {
-     "decision": "architect#2",
-     "label": "async, stock takes all at once"
+     "decision": "architect#1",
+     "label": "own module, lines added up",
+     "brokenBy": [
+      "a2"
+     ]
+    },
+    "paranoid": {
+     "decision": "paranoid#5",
+     "label": "text-keyed Map, lines added up"
     }
    }
   },
   {
-   "question": "How is a refused order reported?",
-   "result": "split",
-   "cells": {
-    "paranoid": {
-     "decision": "paranoid#1",
-     "label": "error listing every short item"
-    },
-    "architect": {
-     "decision": "architect#5",
-     "label": "a result with a reason"
-    }
-   }
-  },
-  {
-   "question": "What holds the stock?",
+   "question": "What is the customer told when short?",
    "result": "split",
    "cells": {
     "minimalist": {
      "decision": "minimalist#2",
-     "label": "a plain Map from the caller"
+     "label": "the first short item"
     },
     "architect": {
-     "decision": "architect#1",
-     "label": "a swappable object",
-     "brokenBy": [
-      "a6"
-     ]
+     "decision": "architect#5",
+     "label": "every short item"
+    },
+    "paranoid": {
+     "decision": "paranoid#1",
+     "label": "every short item"
     }
    }
   },
   {
-   "question": "What stops a double order?",
+   "question": "What stops a cart being ordered twice?",
    "result": "agree",
    "cells": {
     "minimalist": {
-     "decision": "minimalist#4",
-     "label": "cart is emptied"
-    },
-    "paranoid": {
-     "decision": "paranoid#2",
-     "label": "cart is emptied"
+     "decision": "minimalist#3",
+     "label": "the cart is emptied"
     },
     "architect": {
      "decision": "architect#4",
-     "label": "cart is emptied"
+     "label": "the cart is emptied"
+    },
+    "paranoid": {
+     "decision": "paranoid#2",
+     "label": "the cart is emptied"
+    }
+   }
+  },
+  {
+   "question": "How is the last item protected?",
+   "result": "agree",
+   "cells": {
+    "architect": {
+     "decision": "architect#2",
+     "label": "check and take in one step"
+    },
+    "paranoid": {
+     "decision": "paranoid#4",
+     "label": "check and take in one step"
     }
    }
   }
  ],
  "verdict": {
   "recommended": {
-   "id": "paranoid",
-   "margin": "clear"
+   "id": "minimalist",
+   "margin": "close"
   },
   "split": [],
   "attacked": true,
-  "ruledOut": [
-   {
-    "id": "minimalist",
-    "reason": "the Saboteur proved a serious break: Pay for a mug with minus six pens; Leave the quantity box blank, then order 1000 mugs"
-   }
-  ],
+  "ruledOut": [],
   "rulings": [
    {
     "attack": "a1",
     "rival": "minimalist",
-    "ruling": "serious",
+    "ruling": "minor",
     "agreed": true,
-    "title": "Pay for a mug with minus six pens",
-    "why": "The only check is available < quantity, so a negative line always passes, lowers the total and adds stock. A mug leaves for nothing, and neither the cart nor the order stops it."
+    "title": "Order two mugs that have no price",
+    "why": "It needs the developers to add a product with no price. The existing cart already totals that as NaN, but the order should not take stock for it."
+   },
+   {
+    "attack": "a1",
+    "rival": "architect",
+    "ruling": "minor",
+    "agreed": true,
+    "title": "Order two mugs that have no price",
+    "why": "It needs the developers to add a product with no price. The existing cart already totals that as NaN, but the order should not take stock for it."
    },
    {
     "attack": "a2",
-    "rival": "minimalist",
-    "ruling": "serious",
-    "agreed": true,
-    "title": "Leave the quantity box blank, then order 1000 mugs",
-    "why": "NaN passes the stock check and is written into the stock count, after which any size of order for that item is accepted. One blank form field that reaches the cart ruins the count for everyone."
-   },
-   {
-    "attack": "a4",
     "rival": "architect",
     "ruling": "minor",
     "agreed": true,
-    "title": "Take the mug back out of the cart, then order a pen",
-    "why": "A line lowered to zero makes the whole order throw. It is a real annoyance, but nothing is lost, and the task does not ask for removing items."
+    "title": "Order product 101, with five on the shelf",
+    "why": "Real: createStock turns ids into strings but the lookup does not. But this project only uses text skus like 'mug', and a shop with numeric ids would see every order refused at once."
    },
    {
-    "attack": "a5",
-    "rival": "minimalist",
-    "ruling": "minor",
-    "agreed": true,
-    "title": "Order a product that has no price yet",
-    "why": "Both record a NaN total and take the stock, but it takes a product set up without a price, which is the shop's own mistake."
-   },
-   {
-    "attack": "a5",
-    "rival": "architect",
-    "ruling": "minor",
-    "agreed": true,
-    "title": "Order a product that has no price yet",
-    "why": "Both record a NaN total and take the stock, but it takes a product set up without a price, which is the shop's own mistake."
-   },
-   {
-    "attack": "a6",
+    "attack": "a3",
     "rival": "paranoid",
     "ruling": "minor",
     "agreed": true,
-    "title": "Order product number 101, with five on the shelf",
-    "why": "Object.entries turns the skus into text, so a numeric sku in the cart is never found. The project's examples use text skus, and the order is refused without changing stock."
+    "title": "Put a mug back, then order the pen",
+    "why": "Real: a line lowered to zero blocks the whole order. Nothing is lost or charged wrongly, and the project has no remove feature yet, but adding -1 is the only way to take an item out."
    },
    {
-    "attack": "a6",
-    "rival": "architect",
+    "attack": "a4",
+    "rival": "minimalist",
     "ruling": "minor",
     "agreed": true,
-    "title": "Order product number 101, with five on the shelf",
-    "why": "Object.entries turns the skus into text, so a numeric sku in the cart is never found. The project's examples use text skus, and the order is refused without changing stock."
+    "title": "Merge two carts of two mugs, with three in stock",
+    "why": "addItem merges equal skus, so duplicate lines only appear if a developer pushes into cart.items directly, as the script does. The overselling is real if they do."
    }
   ],
   "jurors": [
    {
     "seat": 1,
     "ranking": [
-     "paranoid",
+     "minimalist",
      "architect",
-     "minimalist"
+     "paranoid"
     ],
-    "margin": "clear",
-    "why": "With the Paranoid you get orders that take stock all or nothing and refuse bad quantities and prices, in one ordinary synchronous function. You give up the brevity of the Minimalist, and product skus have to be text.",
+    "margin": "close",
+    "why": "The Minimalist gives you working orders in one short function that is easy to change, and customers can still order after putting an item back. You give up an order number, a check for missing prices, and protection if other code puts the same item in a cart twice.",
     "points": [
      {
       "rival": "minimalist",
       "side": "for",
-      "point": "The smallest answer: one plain function beside the cart code that checks every line before it changes any stock.",
+      "point": "Checks every line before taking any stock, in one short function beside the cart code. That suits a shop this small.",
       "cite": "a line of its code"
      },
      {
       "rival": "minimalist",
-      "side": "against",
-      "point": "Its only quantity check lets negative numbers through, so a customer can get a mug for nothing.",
-      "cite": "attack:a1"
-     },
-     {
-      "rival": "minimalist",
-      "side": "against",
-      "point": "A blank quantity turns the stock count into NaN, and then an order for 1000 mugs is accepted.",
-      "cite": "attack:a2"
-     },
-     {
-      "rival": "architect",
       "side": "for",
-      "point": "Refuses zero, negative, fractional and NaN quantities before any stock is touched.",
+      "point": "Leaves out items the customer lowered to zero, so the rest of the cart can still be ordered.",
       "cite": "a line of its code"
      },
      {
-      "rival": "architect",
+      "rival": "minimalist",
       "side": "against",
-      "point": "Makes ordering async and adds code to put the cart back, although its stock is only a Map in memory. That is more than this tiny shop needs.",
-      "cite": "a line of its code"
-     },
-     {
-      "rival": "architect",
-      "side": "against",
-      "point": "An item lowered to zero blocks the rest of the cart from being ordered.",
+      "point": "Checks each line separately, so a cart with the same item on two lines can push stock below zero.",
       "cite": "attack:a4"
      },
      {
-      "rival": "paranoid",
+      "rival": "architect",
       "side": "for",
-      "point": "Refuses negative, fractional and NaN quantities before stock changes, so orders cannot give goods away or spoil the count.",
+      "point": "Adds up all lines for the same item before checking stock, so duplicate lines cannot oversell.",
+      "cite": "a line of its code"
+     },
+     {
+      "rival": "architect",
+      "side": "against",
+      "point": "Stock ids become strings but cart ids do not, so a product with a numeric id can never be bought.",
       "cite": "a line of its code"
      },
      {
       "rival": "paranoid",
       "side": "for",
-      "point": "Skips lines lowered to zero, so a customer who changes their mind can still order the rest.",
+      "point": "Refuses items without a valid price before touching stock, so no order gets a total that is not a number.",
       "cite": "a line of its code"
      },
      {
       "rival": "paranoid",
       "side": "against",
-      "point": "createStock stores every sku as text, so a product with a numeric sku is reported out of stock while it is on the shelf.",
-      "cite": "attack:a6"
+      "point": "One line lowered to zero refuses the whole order, so a customer who put a mug back cannot buy the pen.",
+      "cite": "a line of its code"
      }
     ]
    },
    {
     "seat": 2,
     "ranking": [
-     "paranoid",
+     "minimalist",
      "architect",
-     "minimalist"
+     "paranoid"
     ],
-    "margin": "clear",
-    "why": "The Paranoid gives you orders that take stock all or nothing and refuse bad quantities and prices, in one plain synchronous function. You give up the shortness of the Minimalist and the Architect's readiness for a stock service that has to be waited on.",
+    "margin": "close",
+    "why": "The Minimalist gives you ordering in one short function that fits this tiny shop and handles items put back. You give up order ids, a list of every short item, and protection against duplicate cart lines or missing prices.",
     "points": [
      {
-      "rival": "paranoid",
+      "rival": "minimalist",
       "side": "for",
-      "point": "Refuses negative, fractional and NaN quantities before touching stock, so a bad order cannot corrupt the count.",
+      "point": "Does the whole job in one short function: every line is checked before any stock is taken, then the cart is emptied.",
       "cite": "a line of its code"
      },
      {
-      "rival": "paranoid",
+      "rival": "minimalist",
       "side": "for",
-      "point": "Skips lines lowered to zero, so a customer who changes their mind can still order the rest of the cart.",
+      "point": "Skips lines lowered to zero, so a customer who put something back can still buy the rest.",
       "cite": "a line of its code"
      },
      {
-      "rival": "paranoid",
+      "rival": "minimalist",
       "side": "against",
-      "point": "createStock stores every sku as text, so a product with a number for its sku is always reported out of stock.",
-      "cite": "attack:a6"
-     },
-     {
-      "rival": "architect",
-      "side": "for",
-      "point": "Checks every quantity and takes all lines or none, with no wait between the check and the update.",
-      "cite": "a line of its code"
-     },
-     {
-      "rival": "architect",
-      "side": "against",
-      "point": "Adds async code and a routine to merge items back into the cart, although the only stock it has is a Map in memory.",
-      "cite": "a line of its code"
-     },
-     {
-      "rival": "architect",
-      "side": "against",
-      "point": "One line lowered to zero makes the whole order throw, so the customer cannot buy the other items.",
+      "point": "Checks each line separately, so a cart with duplicate lines for one sku can push stock below zero.",
       "cite": "attack:a4"
      },
      {
-      "rival": "minimalist",
+      "rival": "architect",
       "side": "for",
-      "point": "One short function beside the cart code does the basic job and fits this tiny project well.",
+      "point": "Adds up lines for the same sku before checking, so even a joined cart cannot oversell.",
       "cite": "a line of its code"
      },
      {
-      "rival": "minimalist",
+      "rival": "architect",
       "side": "against",
-      "point": "Never checks that a quantity is a positive whole number, so an order can give goods away or turn the stock count into NaN.",
+      "point": "Its own createStock makes every sku a string, so products with numeric skus are always refused as out of stock.",
+      "cite": "attack:a2"
+     },
+     {
+      "rival": "paranoid",
+      "side": "for",
+      "point": "Refuses items without a usable price, so it never takes stock for an order whose total is not a number.",
+      "cite": "a line of its code"
+     },
+     {
+      "rival": "paranoid",
+      "side": "against",
+      "point": "One line lowered to zero refuses the whole order, although addItem with -1 is the cart's only way to take something out.",
       "cite": "a line of its code"
      }
     ]
@@ -831,63 +901,278 @@
     {
      "side": "for",
      "both": true,
-     "point": "The smallest answer: one plain function beside the cart code that checks every line before it changes any stock.",
+     "point": "Checks every line before taking any stock, in one short function beside the cart code. That suits a shop this small.",
+     "cite": "a line of its code"
+    },
+    {
+     "side": "for",
+     "both": true,
+     "point": "Leaves out items the customer lowered to zero, so the rest of the cart can still be ordered.",
      "cite": "a line of its code"
     },
     {
      "side": "against",
-     "point": "Its only quantity check lets negative numbers through, so a customer can get a mug for nothing.",
-     "cite": "attack:a1"
-    },
-    {
-     "side": "against",
-     "point": "A blank quantity turns the stock count into NaN, and then an order for 1000 mugs is accepted.",
-     "cite": "attack:a2"
-    },
-    {
-     "side": "against",
-     "point": "Never checks that a quantity is a positive whole number, so an order can give goods away or turn the stock count into NaN.",
-     "cite": "a line of its code"
+     "both": true,
+     "point": "Checks each line separately, so a cart with the same item on two lines can push stock below zero.",
+     "cite": "attack:a4"
     }
    ],
    "paranoid": [
     {
      "side": "for",
      "both": true,
-     "point": "Refuses negative, fractional and NaN quantities before stock changes, so orders cannot give goods away or spoil the count.",
-     "cite": "a line of its code"
-    },
-    {
-     "side": "for",
-     "both": true,
-     "point": "Skips lines lowered to zero, so a customer who changes their mind can still order the rest.",
+     "point": "Refuses items without a valid price before touching stock, so no order gets a total that is not a number.",
      "cite": "a line of its code"
     },
     {
      "side": "against",
      "both": true,
-     "point": "createStock stores every sku as text, so a product with a numeric sku is reported out of stock while it is on the shelf.",
-     "cite": "attack:a6"
+     "point": "One line lowered to zero refuses the whole order, so a customer who put a mug back cannot buy the pen.",
+     "cite": "a line of its code"
     }
    ],
    "architect": [
     {
      "side": "for",
      "both": true,
-     "point": "Refuses zero, negative, fractional and NaN quantities before any stock is touched.",
+     "point": "Adds up all lines for the same item before checking stock, so duplicate lines cannot oversell.",
      "cite": "a line of its code"
     },
     {
      "side": "against",
-     "both": true,
-     "point": "Makes ordering async and adds code to put the cart back, although its stock is only a Map in memory. That is more than this tiny shop needs.",
+     "point": "Stock ids become strings but cart ids do not, so a product with a numeric id can never be bought.",
      "cite": "a line of its code"
     },
     {
      "side": "against",
-     "both": true,
-     "point": "An item lowered to zero blocks the rest of the cart from being ordered.",
-     "cite": "attack:a4"
+     "point": "Its own createStock makes every sku a string, so products with numeric skus are always refused as out of stock.",
+     "cite": "attack:a2"
+    }
+   ]
+  }
+ },
+ "graft": {
+  "base": "minimalist",
+  "quick": false,
+  "parts": [
+   {
+    "number": 1,
+    "kind": "fix",
+    "from": "architect",
+    "attack": "a4",
+    "text": "Add up all lines for the same item before checking stock"
+   },
+   {
+    "number": 2,
+    "kind": "fix",
+    "from": "paranoid",
+    "attack": "a1",
+    "text": "Refuse items without a valid price before touching the stock"
+   },
+   {
+    "number": 3,
+    "kind": "idea",
+    "from": "architect",
+    "text": "Name every short item when an order is refused, not just the first"
+   }
+  ],
+  "result": {
+   "outcome": "built",
+   "tests": "passed",
+   "added": 46,
+   "removed": 3,
+   "files": 2
+  },
+  "old": [
+   {
+    "name": "a1",
+    "part": 2,
+    "before": "broke",
+    "after": "held",
+    "thrownOut": false,
+    "title": "Order two mugs that have no price",
+    "expected": "Refuse it and leave the stock alone, or at least produce an order with a real total",
+    "saw": "refused (Invalid price for Mug: undefined), mugs in stock went from 5 to 5"
+   },
+   {
+    "name": "a2",
+    "before": "held",
+    "after": "held",
+    "thrownOut": false,
+    "title": "Order product 101, with five on the shelf",
+    "expected": "The order goes through and three are left",
+    "saw": "ordering 2 of product 101 with 5 in stock was accepted, total 1800, 3 left"
+   },
+   {
+    "name": "a3",
+    "before": "held",
+    "after": "held",
+    "thrownOut": false,
+    "title": "Put a mug back, then order the pen",
+    "expected": "The pen is ordered and the mug stays in stock",
+    "saw": "after putting the mug back, the pen order was accepted, total 150, stock is 5 mugs and 4 pens"
+   },
+   {
+    "name": "a4",
+    "part": 1,
+    "before": "broke",
+    "after": "held",
+    "thrownOut": false,
+    "title": "Merge two carts of two mugs, with three in stock",
+    "expected": "Refuse it, and never let stock fall below zero",
+    "saw": "4 mugs from a stock of 3 were refused (Not enough Mug in stock: 4 ordered, 3 available), stock is now 3"
+   },
+   {
+    "name": "a5",
+    "before": "held",
+    "after": "held",
+    "thrownOut": false,
+    "title": "Ask for too many pens, then settle for fewer",
+    "expected": "The first try changes nothing, the second takes exactly what was ordered",
+    "saw": "first try refused leaving 5 mugs, 3 pens; second try accepted, total 2250, leaving 3 mugs, 0 pens"
+   }
+  ],
+  "attacks": [
+   {
+    "name": "b1",
+    "severity": "serious",
+    "title": "Order two mugs priced at minus 900 cents",
+    "expected": "Refuse it, or at least never owe the customer money",
+    "because": "An order whose total is negative means the shop pays the customer and hands over the stock as well. A slipped sign in a price list should not get that far.",
+    "results": {
+     "hybrid": {
+      "outcome": "held",
+      "saw": "refused with \"Invalid price for Mug: -900\""
+     },
+     "minimalist": {
+      "outcome": "broke",
+      "saw": "the order was accepted with a total of -1800, and stock went from 5 to 3"
+     }
+    }
+   },
+   {
+    "name": "b2",
+    "severity": "minor",
+    "title": "Order one 995-cent mug at ten percent off",
+    "expected": "Charge a whole number of cents, or refuse the price",
+    "because": "The file says prices are in cents, and nobody can be charged half a cent. The task does not mention discounts or fractional prices, so this is minor.",
+    "results": {
+     "hybrid": {
+      "outcome": "held",
+      "saw": "refused with \"Invalid price for Mug: 895.5\""
+     },
+     "minimalist": {
+      "outcome": "broke",
+      "saw": "the customer is charged 895.5 cents"
+     }
+    }
+   },
+   {
+    "name": "b3",
+    "severity": "serious",
+    "title": "Two customers go for the last mug",
+    "expected": "One order succeeds, the other is refused, and stock ends at 0",
+    "because": "Taking items out of stock is the whole point, so the last mug must only be sold once.",
+    "results": {
+     "hybrid": {
+      "outcome": "held",
+      "saw": "1 of 2 orders went through and 0 mugs are left"
+     },
+     "minimalist": {
+      "outcome": "held",
+      "saw": "1 of 2 orders went through and 0 mugs are left"
+     }
+    }
+   },
+   {
+    "name": "b4",
+    "severity": "serious",
+    "title": "Add one mug, then '1' more straight from a web form",
+    "expected": "Order two mugs, or refuse; never order eleven",
+    "because": "Form fields arrive as text, and 1 plus '1' becomes '11'. A customer should not be sold eleven mugs after asking for two.",
+    "results": {
+     "hybrid": {
+      "outcome": "held",
+      "saw": "refused with \"Invalid quantity for Mug: 11\", 50 of 50 mugs left"
+     },
+     "minimalist": {
+      "outcome": "held",
+      "saw": "refused with \"Invalid quantity for Mug: 11\", 50 of 50 mugs left"
+     }
+    }
+   },
+   {
+    "name": "b5",
+    "severity": "minor",
+    "title": "Order 1000 mugs when the stock count is NaN",
+    "expected": "Refuse, because nobody knows how many there are",
+    "because": "A stock count that failed to parse should not turn into unlimited stock. The task does not say what to do with a bad count, so this is minor.",
+    "results": {
+     "hybrid": {
+      "outcome": "broke",
+      "saw": "sold 1000 mugs, and the stock count is now NaN"
+     },
+     "minimalist": {
+      "outcome": "broke",
+      "saw": "sold 1000 mugs, and the stock count is now NaN"
+     }
+    }
+   }
+  ],
+  "verdict": {
+   "winner": "hybrid",
+   "margin": "close",
+   "ruledOut": [],
+   "rulings": [
+    {
+     "attack": "b1",
+     "rival": "minimalist",
+     "ruling": "minor"
+    },
+    {
+     "attack": "b2",
+     "rival": "minimalist",
+     "ruling": "dismissed"
+    },
+    {
+     "attack": "b5",
+     "rival": "hybrid",
+     "ruling": "minor"
+    },
+    {
+     "attack": "b5",
+     "rival": "minimalist",
+     "ruling": "minor"
+    },
+    {
+     "attack": "a1",
+     "rival": "minimalist",
+     "ruling": "minor"
+    },
+    {
+     "attack": "a4",
+     "rival": "minimalist",
+     "ruling": "minor"
+    }
+   ],
+   "jurors": [
+    {
+     "seat": 1,
+     "ranking": [
+      "hybrid",
+      "minimalist"
+     ],
+     "margin": "close",
+     "why": "The Hybrid takes stock correctly, refuses items with a bad price and tells the customer about every shortage at once. You give up some simplicity: the Minimalist handles ordinary orders in about a dozen fewer lines."
+    },
+    {
+     "seat": 2,
+     "ranking": [
+      "hybrid",
+      "minimalist"
+     ],
+     "margin": "close",
+     "why": "The Hybrid takes stock correctly, refuses items without a usable price and tells the customer everything that is short. You give up the Minimalist's shorter function, which handles ordinary orders just as well."
     }
    ]
   }

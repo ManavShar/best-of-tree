@@ -3,6 +3,7 @@ import path from 'node:path';
 import { git, runGit, RACE_IDENTITY } from './git.mjs';
 import { HOME, projectRoot, uncommitted, fingerprint, detectTestCommand, runTests, isTestFile } from './project.mjs';
 import { pickRivals } from './rivals.mjs';
+import { linkPackages, testsNoticeChanges } from './copies.mjs';
 import { everyone, dressed } from './packs.mjs';
 import { HYBRID, loadDuel } from './hybrid.mjs';
 import { writeBrief } from './brief.mjs';
@@ -90,7 +91,7 @@ function newId(task, now) {
   return `${stamp}-${words || 'race'}`;
 }
 
-export async function startRace({ cwd, task, rivals, test, ignoreUncommitted = false, memory = true, timeoutMs, now = new Date() }) {
+export async function startRace({ cwd, task, rivals, test, ignoreUncommitted = false, memory = true, failingTests = true, timeoutMs, now = new Date() }) {
   const root = projectRoot(cwd);
   task = (task || '').trim();
   if (!task) throw new Error('A race needs a task.');
@@ -132,13 +133,28 @@ export async function startRace({ cwd, task, rivals, test, ignoreUncommitted = f
     if (testCommand) {
       git(root, ['worktree', 'add', '--detach', baselineTree, base]);
       made.push({ tree: baselineTree });
+      linkPackages(root, baselineTree);
       baseline = await runTests(baselineTree, testCommand, { timeoutMs });
+      if (!failingTests && baseline.status !== 'passed') {
+        const why = baseline.status === 'timeout' ? 'did not finish in time' : 'fail';
+        throw Object.assign(new Error(`The tests ${why} in a fresh copy of your last commit, before anyone has changed anything. Every version would fail too, so they couldn't tell the versions apart.
+
+A copy only has what git tracks. If the tests pass in your own folder, something they need isn't in git, most often built files or a settings file. Then a command that builds first helps, such as --test "npm run build && npm test". If only a few tests fail, one that leaves those out helps too. Otherwise add --no-tests, or --despite-failing-tests to race with them as they are.
+
+The end of what "${testCommand}" said:
+${baseline.tail.trim().slice(-2500)}`), { code: 'TESTS_FAIL' });
+      }
+      // They pass, but do they look at the copy at all?
+      if (baseline.status === 'passed' && (await testsNoticeChanges(baselineTree, testCommand, baseline.seconds)) === false) {
+        throw Object.assign(new Error(`The tests still pass when all code in a copy is broken. So "${testCommand}" checks your original project and not what a rival writes, and "tests pass" would mean nothing. This happens when the project is installed as a link to itself. Pass on a command that tests the folder it runs in with --test "<command>", or race without tests with --no-tests.`), { code: 'TESTS_ELSEWHERE' });
+      }
       git(root, ['worktree', 'remove', '--force', baselineTree]);
       made.pop();
     }
     for (const entry of entries) {
       git(root, ['worktree', 'add', '-b', entry.branch, entry.tree, base]);
       made.push(entry);
+      linkPackages(root, entry.tree);
     }
     const race = { id, task, base, memory, testCommand, baseline, root, project: fingerprint(root), startedAt: now.toISOString(), rivals: entries };
     writeJson(path.join(folder, 'race.json'), race);
@@ -212,8 +228,11 @@ export async function finishRace(root, id, { timeoutMs } = {}) {
   const race = loadRace(root, id);
   if (readResults(race.folder)) return readResults(race.folder);
   const events = readEvents(race.folder);
-  const rivals = [];
-  for (const entry of race.rivals) {
+  // Tests can take long, and whoever called this may not wait. What is known
+  // already is kept, so calling it again carries on.
+  const partly = path.join(race.folder, 'partly.json');
+  const rivals = fs.existsSync(partly) ? readJson(partly) : [];
+  for (const entry of race.rivals.slice(rivals.length)) {
     const mine = events.filter((e) => e.rival === entry.id);
     const result = { id: entry.id, name: entry.name, branch: entry.branch, usage: readUsage(race.folder, entry.id) };
     result.stage = mine.filter((e) => e.type === 'stage').at(-1)?.stage || 'not started';
@@ -238,7 +257,9 @@ export async function finishRace(root, id, { timeoutMs } = {}) {
     result.tests = files.length ? await runTests(entry.tree, race.testCommand, { timeoutMs }) : { status: 'none' };
     result.originalTests = result.changedTests.length ? await runOriginalTests(entry, race, result.changedTests, timeoutMs) : null;
     rivals.push(result);
+    writeJson(partly, rivals);
   }
+  fs.rmSync(partly, { force: true });
   const results = { id, finishedAt: new Date().toISOString(), projectUntouched: fingerprint(root) === race.project, rivals };
   writeJson(path.join(race.folder, 'results.json'), results);
   appendEvent(race.folder, { type: 'finish' });

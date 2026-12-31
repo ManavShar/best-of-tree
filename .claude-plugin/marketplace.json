@@ -1,6 +1,9 @@
 {
   "name": "best-of-tree",
-  "owner": { "name": "Best of Tree contributors" },
+  "description": "Best of Tree: rival developers build the same task, so you can see where their decisions split.",
+  "owner": {
+    "name": "Best of Tree contributors"
+  },
   "plugins": [
     {
       "name": "best-of-tree",

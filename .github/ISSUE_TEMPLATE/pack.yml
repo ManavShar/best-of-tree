@@ -1,0 +1,18 @@
+name: Share a rival pack
+description: Show others the rivals you made
+labels: [pack]
+body:
+  - type: input
+    id: link
+    attributes:
+      label: Link to the repository
+      placeholder: https://github.com/you/your-pack
+    validations:
+      required: true
+  - type: textarea
+    id: rivals
+    attributes:
+      label: Who's in it, and what do they do differently in the code?
+      description: "What makes a good rival: docs/making-a-rival.md"
+    validations:
+      required: true

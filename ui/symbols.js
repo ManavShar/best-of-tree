@@ -59,6 +59,9 @@ const SIGNS = {
 const drawnAs = new Map();
 export const useDrawings = (rivals) => rivals.forEach((r) => r.sign && drawnAs.set(r.id, r.sign));
 
+// The same drawing as text, for pages that are built ahead of time.
+export const drawingOf = (name) => SIGNS[name];
+
 export function sign(name) {
   name = drawnAs.get(name) || name;
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');

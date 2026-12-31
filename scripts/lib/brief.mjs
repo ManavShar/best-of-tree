@@ -2,20 +2,23 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { KINDS } from './memory.mjs';
+import { typed } from './copies.mjs';
 
 export const CLI = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'bestoftree.mjs');
 
 export const tryCommand = (race) => `node "${CLI}" try ${race.id}`;
 export const logCommand = (race, rivalId) => `node "${CLI}" log ${race.id} ${rivalId}`;
 
-function testSection(race) {
+function testSection(race, entry) {
   if (!race.testCommand) return 'This project has no test command that we could find. Check your work another way and say how.';
   const before = {
     passed: 'They passed before the race.',
     failed: 'They were **already failing** before the race, so not every failure is yours.',
     timeout: 'They did not finish in time before the race.',
   }[race.baseline.status];
-  return `\`${race.testCommand}\`\n\n${before} The race runs them again at the end, so a claim that they pass will be checked.`;
+  const command = typed(entry.tree, race.testCommand);
+  const python = command === race.testCommand ? '' : `\n\nKeep the part in front, and use it whenever you start Python here. This project may be installed as a link to the original, and without it you would be running the original code instead of yours.`;
+  return `\`${command}\`${python}\n\n${before} The race runs them again at the end, so a claim that they pass will be checked.`;
 }
 
 const MAX_FILES = 200;
@@ -86,7 +89,7 @@ ${fileList(files)}
 
 # Tests
 
-${testSection(race)}
+${testSection(race, entry)}
 
 # How to log
 
@@ -323,7 +326,7 @@ ${fileList(files)}
 
 # Tests
 
-${testSection(race)}
+${testSection(race, entry)}
 
 # How to log
 

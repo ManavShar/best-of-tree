@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { randomInt } from 'node:crypto';
 import { git, runGit } from './git.mjs';
+import { linkPackages } from './copies.mjs';
 
 export const LAB = '__sabotage__';
 
@@ -37,6 +38,8 @@ export function copyVersions(root, race, letters, home) {
       fs.mkdirSync(path.join(tree, LAB));
       // Packages a rival installed aren't in git, but its code needs them.
       const packages = path.join(entry.tree, 'node_modules');
+      // Links to the project's own packages are made anew, for this copy.
+      linkPackages(root, tree);
       if (fs.existsSync(packages) && !fs.existsSync(path.join(tree, 'node_modules'))) fs.symlinkSync(packages, path.join(tree, 'node_modules'), 'junction');
     }
   } catch (error) {

@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { runProcess } from './project.mjs';
+import { copyEnv, pythonFor } from './copies.mjs';
 
 // Attack scripts get these variables and nothing else, so tokens and keys in
 // the user's environment never reach them.
@@ -61,8 +62,9 @@ const BOXES = { bubblewrap, seatbelt };
 export async function runBoxed(box, folder, argv, { timeoutMs = 30_000 } = {}) {
   const scratch = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'bestoftree-box-')));
   try {
+    if (argv[0] === 'python3') argv = [pythonFor(folder), ...argv.slice(1)];
     const [file, args] = box ? BOXES[box](fs.realpathSync(folder), scratch, argv) : [argv[0], argv.slice(1)];
-    return await runProcess(file, { args, cwd: folder, env: bareEnv(scratch), timeoutMs });
+    return await runProcess(file, { args, cwd: folder, env: { ...bareEnv(scratch), ...copyEnv(folder) }, timeoutMs });
   } finally {
     fs.rmSync(scratch, { recursive: true, force: true });
   }

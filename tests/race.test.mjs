@@ -236,7 +236,7 @@ test('test commands are found for common projects', (t) => {
   const project = (files, script = '') => makeProject(t, { test: script, files });
   assert.equal(detectTestCommand(project({ 'pnpm-lock.yaml': '' }, 'vitest')), 'pnpm test');
   assert.equal(detectTestCommand(project({}, 'echo "Error: no test specified" && exit 1')), null);
-  assert.equal(detectTestCommand(project({ 'pytest.ini': '' })), 'python -m pytest -q');
+  assert.equal(detectTestCommand(project({ 'pytest.ini': '' })), 'python3 -m pytest -q');
   assert.equal(detectTestCommand(project({ 'go.mod': '' })), 'go test ./...');
   assert.equal(detectTestCommand(project({ Makefile: 'build:\n\ntest:\n\ttrue\n' })), 'make test');
 });

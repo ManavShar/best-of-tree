@@ -8,6 +8,7 @@ import { git, runGit } from './git.mjs';
 import { HOME, fingerprint, runTests } from './project.mjs';
 import { runBoxed } from './box.mjs';
 import { LAB } from './versions.mjs';
+import { linkPackages } from './copies.mjs';
 import { clean } from './notes.mjs';
 import { RACE_ID, loadRace, readEvents, readResults, readMap, readJson, writeJson, appendEvent, commitVersion, measuredCost } from './race.mjs';
 import { readSabotage, readVersions, freshen, readVerdict, runnerFor } from './sabotage.mjs';
@@ -125,6 +126,7 @@ export function startHybrid(root, id, wanted, { parts: text, quick = false, now 
     copy(fresh.tree, '-b', branch, fresh.tree, entry.branch);
     // Packages the rival installed aren't in git.
     const packages = path.join(entry.tree, 'node_modules');
+    for (const { tree } of linked.rivals) linkPackages(root, tree);
     if (fs.existsSync(packages)) for (const { tree } of linked.rivals) if (!fs.existsSync(path.join(tree, 'node_modules'))) fs.symlinkSync(packages, path.join(tree, 'node_modules'), 'junction');
     const lent = donors.map((donor) => {
       const tree = path.join(folder, 'lent', donor.id);
@@ -178,6 +180,7 @@ export async function recheck(root, id, { timeoutMs } = {}) {
     git(root, ['worktree', 'add', '--detach', ring, commit]);
     try {
       fs.mkdirSync(path.join(ring, LAB));
+      linkPackages(root, ring);
       const packages = path.join(entry.tree, 'node_modules');
       if (fs.existsSync(packages) && !fs.existsSync(path.join(ring, 'node_modules'))) fs.symlinkSync(fs.realpathSync(packages), path.join(ring, 'node_modules'), 'junction');
       for (const attack of known) {

@@ -2,6 +2,8 @@
 import fs from 'node:fs';
 import { parseArgs } from 'node:util';
 import { projectRoot } from './lib/project.mjs';
+import { draftFeedback } from './lib/feedback.mjs';
+import { openPage } from './lib/page.mjs';
 import { partsOf, startHybrid, recheck, mustBeChecked } from './lib/hybrid.mjs';
 import { listEveryone, look, add, approve, remove } from './lib/packs.mjs';
 import { startRace, finishRace, decisionsOf, loadRace, saveMap, parseMap, chooseVersion, applyVersion, cleanRace, listRaces, measuredCost } from './lib/race.mjs';
@@ -23,6 +25,8 @@ const HELP = `Best of Tree
   start --rivals a,b,c [options] <<TASK  Set up a race (task on standard input, or --task)
       --test "<command>"                 Use this test command ("" for none)
       --ignore-uncommitted               Race from the last commit anyway
+      --despite-failing-tests            Race even if the tests fail before anyone starts
+      --no-tests                         Race without running any tests
       --no-memory                        Start without anything learned here before
       --timeout <seconds>                Limit for one test run (default 600)
   watch <race> [--no-open]               Open the race's page, live or afterwards
@@ -50,6 +54,7 @@ const HELP = `Best of Tree
   parts <race> [version]                 Show what other versions did better than one
   hybrid <race> <version> [--quick]      Grow a hybrid, with one part per line on stdin
   recheck <race>                         Run the tests and old attacks on a hybrid
+  feedback [--open]                      Draft a GitHub issue from stdin. You send it yourself
   rivals                                 Show everyone who can race here
   look <file|folder|link|rival|->        Show rivals before adding them (- reads one from stdin)
   add <file|folder|link|-> <print>       Add what you looked at
@@ -83,7 +88,10 @@ const { values, positionals } = parseArgs({
     as: { type: 'string' },
     project: { type: 'boolean' },
     'no-memory': { type: 'boolean' },
+    'no-tests': { type: 'boolean' },
+    'despite-failing-tests': { type: 'boolean' },
     quick: { type: 'boolean' },
+    open: { type: 'boolean' },
     help: { type: 'boolean', short: 'h' },
   },
 });
@@ -100,9 +108,10 @@ const commands = {
       cwd: process.cwd(),
       task: values.task ?? stdin(),
       rivals: (values.rivals || '').split(',').map((s) => s.trim()).filter(Boolean),
-      test: values.test,
+      test: values['no-tests'] ? '' : values.test,
       ignoreUncommitted: values['ignore-uncommitted'],
       memory: !values['no-memory'],
+      failingTests: values['despite-failing-tests'] || false,
       timeoutMs,
     });
     show({
@@ -161,6 +170,10 @@ const commands = {
   parts: () => show(partsOf(projectRoot(process.cwd()), race, rival)),
   hybrid: () => show(startHybrid(projectRoot(process.cwd()), race, rival, { parts: stdin(), quick: values.quick })),
   recheck: async () => show(await recheck(projectRoot(process.cwd()), race, { timeoutMs })),
+  async feedback() {
+    const draft = draftFeedback(process.cwd(), stdin());
+    show({ ...draft, opened: values.open ? await openPage(draft.link) : false });
+  },
   rivals: () => show(listEveryone(projectRoot(process.cwd()))),
   look: () => show(look(projectRoot(process.cwd()), race || '', { stdin, as: values.as })),
   add: () => show(add(projectRoot(process.cwd()), race || '', { stdin, as: values.as, print: rival, only: values.only, project: values.project })),

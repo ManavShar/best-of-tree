@@ -1,0 +1,25 @@
+name: Something broke
+description: A race that stopped, a wrong result, or a page that looks odd
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "Tip: `/bestoftree feedback` in Claude Code fills in the version numbers for you. Please leave out code and names you wouldn't want to be public."
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: input
+    id: project
+    attributes:
+      label: What kind of project was it?
+      placeholder: Python with pytest, about 200 files
+  - type: textarea
+    id: versions
+    attributes:
+      label: Versions
+      placeholder: Best of Tree, Claude Code, Node.js, and your operating system
+    validations:
+      required: true

@@ -1,7 +1,7 @@
 ---
 name: bestoftree
 description: Race three or more rival developers with different beliefs on one coding task, each in a separate copy of the project, optionally let a saboteur try to break every version, have a blind jury recommend one, and show where their decisions split and what each one led to. Use only when the user asks for a Best of Tree race or types /bestoftree.
-argument-hint: '"<task>" [with minimalist, paranoid, gambler] [with|no saboteur] [no bet] [no memory] | hybrid | demo | last race | my bets | share last race | memories | rivals | new rival | add rivals from <link>'
+argument-hint: '"<task>" [with minimalist, paranoid, gambler] [with|no saboteur] [no bet] [no memory] | hybrid | demo | last race | my bets | share last race | memories | rivals | new rival | add rivals from <link> | feedback'
 disable-model-invocation: true
 ---
 
@@ -13,15 +13,20 @@ You are running a race, not taking part. You set it up, start the rivals, the Sa
 
 In every command below, `BOT` stands for `node "${CLAUDE_PLUGIN_ROOT}/scripts/bestoftree.mjs"`. Write it out in full each time, run it from the user's project, and give it a call of its own, exactly in the shapes shown here. Those shapes are approved in advance. Anything else, such as a command that is combined with another or uses shell variables, makes the user stop and answer a permission prompt.
 
+## Before anything else
+
+If a `BOT` command fails because `node` isn't found, tell the user that Best of Tree needs Node.js 20 or later from nodejs.org, and stop. If it says that this isn't a git project or has no commits yet, explain in a sentence why that's needed (every rival gets a copy of the last commit), offer the command that fixes it, and wait for them.
+
 ## Not a new race?
 
-- **`demo`**: run `BOT demo`, say in a sentence that it plays a real recorded race in about a minute, and stop.
+- **`demo`**: run `BOT demo`, say in a sentence that it plays a real recorded race in about a minute and a half, and stop.
 - **An earlier race** ("the last race", "show me the login race"): run `BOT list`, pick the match, run `BOT watch <race>`, and stop. If the page can't open here, run `BOT report <race>` instead.
 
 - **`hybrid`** ("make a hybrid"), for this race or an earlier one: follow [Growing a hybrid](#growing-a-hybrid), and stop.
 - **`share`**, for this race or an earlier one (`share last race`): follow [Making a replay](#making-a-replay), and stop.
 - **`my bets`**: run `BOT record` and sum it up in a few plain sentences: how many they called, the current streak, and which reasons they can trust. Under five bets, say it's too early to tell. Then stop.
 
+- **`feedback`**: follow [Sending feedback](#sending-feedback), and stop.
 - **`rivals`**: run `BOT rivals` and introduce them in a compact list, with a line for each: the eight, the specialists, and any the user added. Mention those under `waiting` or `broken`. Then stop.
 - **`new rival`**: follow [Making a rival](#making-a-rival), and stop.
 - **Adding rivals** from a file, folder or link, or **removing** one: follow [Adding rivals](#adding-rivals), and stop.
@@ -58,7 +63,9 @@ TASK
 - Don't add design hints to the task. The rivals should reach their own decisions.
 - Rivals remember what broke their versions in earlier races here. Add `--no-memory` after the rivals if the user said "no memory", or if their setting for it is off. The setting is: **${user_config.memory}**.
 - If it reports uncommitted changes, ask the user whether to commit first or race from the last commit. Only add `--ignore-uncommitted` if they agree.
-- If `testsBeforeRace` is `failed` or `timeout`, tell the user before going on.
+- It runs the project's tests up to twice before the race, so allow up to 10 minutes.
+- If it says that the tests fail in a fresh copy, nothing has started and nothing is left behind. Its message says why this happens and ends with what the tests said. Look at `package.json` or its equivalent, and suggest **one** command to the user that should work, such as one that builds first or leaves out the few tests that can't run here. Then start again with `--test "<command>"`. Take at most a few minutes over this, only read, and never change into a copy or run things there: the race tries your command itself. If that fails as well, ask the user how they run their tests.
+- If it says that the tests still pass when all code is broken, they check the original project instead of the copies. Explain that in a sentence, and suggest a command that tests the folder it runs in, or `--no-tests`. Never start without tests unless the user agrees: nobody could say whether a version works.
 
 ## 4. Race
 
@@ -80,7 +87,7 @@ Add nothing else. Extra hints for one rival would make the race unfair. Right af
 
 ## 5. Collect
 
-Run `BOT finish <race>`. It saves each version on its own branch and runs the tests itself. Allow up to 10 minutes. Trust these test results over anything a rival said.
+Run `BOT finish <race>`. It saves each version on its own branch and runs the tests itself. Allow up to 10 minutes. If that isn't enough, run it again: it carries on where it stopped. Trust these test results over anything a rival said.
 
 ## 6. Send in the Saboteur, and take the bet
 
@@ -224,6 +231,23 @@ Read your brief and build the hybrid: <brief path>
    - how much bigger it got
    - the builder's best line, if there's a good one
 9. **The user's call**, as in step 10 of a race: the winner of the duel first, then the other one, then the rest. The hybrid's name in commands is `hybrid`: `BOT choose <race> hybrid`, `git diff --stat HEAD bestoftree/<race>/hybrid`, `BOT apply <race> hybrid`.
+
+## Sending feedback
+
+The user has something to tell the people who make Best of Tree. **They send it themselves, or not at all.** Never offer this unasked, except once after something in a race went clearly wrong.
+
+1. If they haven't said what it's about, ask. Keep their words. You may add a line on what you saw go wrong, if it helps, but no code, file names or details of their project.
+2. Run it with their words, first line as the title:
+
+```bash
+BOT feedback <<'WORDS'
+The race stopped after the Saboteur
+It said that no script could be run.
+WORDS
+```
+
+3. Show them the `title` and the `body` in full. Say that it would be public on GitHub, under their name there, and that likely secrets and names were blacked out but they should look themselves.
+4. If they agree, run the same command with `--open` after `feedback`. Their browser opens GitHub with everything filled in, and they press the button. If `opened` is false, give them the `link`. If `pasteItYourself` is true, give them the text to paste as well.
 
 ## Making a rival
 

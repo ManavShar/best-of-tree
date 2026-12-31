@@ -63,9 +63,10 @@ const TREE = {
       const s = 0.5 + rnd() * 1.1;
       ctx.fillRect(rnd() * w, rnd() * horizon * 0.62, s, s);
     }
-    const mx = w * 0.915;
-    const my = horizon * 0.27;
-    const r = Math.min(w, h) * 0.085;
+    // On a phone it stays small, and out of the way of the title.
+    const mx = w * (w < 640 ? 0.93 : 0.915);
+    const my = w < 640 ? 24 : horizon * 0.27;
+    const r = w < 640 ? 15 : Math.min(w, h) * 0.085;
     const halo = ctx.createRadialGradient(mx, my, r * 0.8, mx, my, r * 7);
     halo.addColorStop(0, 'rgba(244,236,198,.2)');
     halo.addColorStop(1, 'rgba(244,236,198,0)');
@@ -248,9 +249,9 @@ function twigsOf(scene, { strand, points, norms }, width) {
     const outwards = Math.atan2(norms[at].y, norms[at].x);
     // Normals point to one side only, so turn them towards the free one.
     const facing = Math.sign(Math.cos(outwards)) === free ? outwards : outwards + Math.PI;
-    grow(at, facing - free * (0.45 + rnd() * 0.5), 24 + rnd() * 26, (rnd() - 0.5) * 16);
+    grow(at, facing - free * (0.45 + rnd() * 0.5), (24 + rnd() * 26) * (scene.tiny ? 0.6 : 1), (rnd() - 0.5) * 16);
   }
-  for (const a of [-2.75, -2.25, -1.85, -1.5, -1.15, -0.8, -0.35]) grow(last - Math.round(rnd() * 5), a + (rnd() - 0.5) * 0.25, 26 + rnd() * 24, (rnd() - 0.5) * 14);
+  for (const a of [-2.75, -2.25, -1.85, -1.5, -1.15, -0.8, -0.35]) grow(last - Math.round(rnd() * 5), a + (rnd() - 0.5) * 0.25, (26 + rnd() * 24) * (scene.tiny ? 0.6 : 1), (rnd() - 0.5) * 14);
   return out;
 }
 
@@ -287,10 +288,10 @@ function foliage(ctx, scene, { strand, points }, twigs, t) {
       const s = 0.25 + (i / each) * 0.85;
       const lag = rnd();
       const tone = rnd();
-      const spread = (rnd() - 0.5) * (crown ? 34 : 20);
+      const spread = (rnd() - 0.5) * (crown ? 34 : 20) * (scene.tiny ? 0.65 : 1);
       const drift = (rnd() - 0.5) * 190;
       const rest = rnd() * 11;
-      const size = 9.5 + rnd() * 8;
+      const size = (9.5 + rnd() * 8) * (scene.tiny ? 0.72 : 1);
       const spin = (rnd() - 0.5) * 1.9;
       const grown = smooth(clamp(strand.leaf * 1.7 - lag * 0.7));
       if (grown <= 0.02) continue;
@@ -726,7 +727,7 @@ const INK = {
         // Three in four grow on the side without words.
         const free = Math.sign(norms[at].x) === (strand.side === 'left' ? 1 : -1) ? 1 : -1;
         const side = crown || i % 4 ? (crown ? (i % 2 ? 1 : -1) : free) : -free;
-        const size = 13 + rnd() * 9;
+        const size = (13 + rnd() * 9) * (scene.tiny ? 0.72 : 1);
         const bend = (rnd() - 0.5) * 1.1;
         const lag = rnd();
         const covers = side !== free && scene.nodes.some((node) => node.rivals.includes(strand.id) && Math.abs(node.at.y - points[at].y) < 30);

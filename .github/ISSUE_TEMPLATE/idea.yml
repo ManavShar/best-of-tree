@@ -1,0 +1,14 @@
+name: An idea
+description: Something you wish it did, or did differently
+labels: [idea]
+body:
+  - type: textarea
+    id: situation
+    attributes:
+      label: What were you trying to do when you missed it?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would have helped?
