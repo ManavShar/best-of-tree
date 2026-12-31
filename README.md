@@ -60,6 +60,7 @@ There's no extra API key, but a race uses your normal Claude plan, and a lot of 
 | A tiny shop, 3 files | 135,000 | 4 minutes |
 | [chi](https://github.com/go-chi/chi), Go, 113 files | 258,000 | 8 minutes |
 | [Click](https://github.com/pallets/click), Python, 234 files | 547,000 | 7 minutes |
+| [Hono](https://github.com/honojs/hono), TypeScript, 562 files | 358,000 | 11 minutes |
 
 A hybrid with its own duel adds about half to three quarters of that. Tokens that are re-read from cache come on top.
 
