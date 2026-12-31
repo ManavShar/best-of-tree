@@ -21,6 +21,8 @@ When an AI writes code for you, it makes dozens of choices and shows you one res
 
 All three passed their own tests. Ask for this once and you'd get one of them, without knowing there was a question.
 
+That's the rule, not the exception. In the 23 races recorded while building this, **all 75 versions passed their tests. The Saboteur still got into at least one version with 56 of its 80 attacks.**
+
 > **The Saboteur:** "I left the quantity box blank and B now stocks NaN mugs. I then ordered a thousand of them, and B said yes."
 
 ## Install
